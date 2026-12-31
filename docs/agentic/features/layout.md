@@ -25,7 +25,7 @@ Keyboard control of the globe and tabs, a combobox pattern for search suggestion
 
 - `[hidden]` is forced with `!important`; hide elements with `hidden`.
 - The stage gets class `dark` for dark maps. New overlays on the stage need a dark variant.
-- Tabs share one row. A fifth tab may not fit.
+- Tabs wrap to a second row when they do not fit; five already do at common widths.
 - Colours are CSS variables in `:root`; canvas and 3D colours are literals in the modules.
 
 ## Tests

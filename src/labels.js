@@ -108,7 +108,9 @@ export class Labels {
             // Right of its place, unless that would cover a numbered marker: then left, above or below.
             const [sx, sy] = [l.w / 2 + 16, l.h / 2 + 16]
             const covers = ([a, b]) => marks.some(([c, d]) => Math.abs(x + a - c) < l.w / 2 + 13 && Math.abs(y + b - d) < l.h / 2 + 13)
-            offsets = [[[sx, 0], [-sx, 0], [0, -sy], [0, sy], [sx, -sy], [sx, sy]].find((o) => !covers(o)) ?? [sx, 0]]
+            const inside = ([a]) => x + a - l.w / 2 >= 0 && x + a + l.w / 2 <= W
+            const free = [[sx, 0], [-sx, 0], [0, -sy], [0, sy], [sx, -sy], [sx, sy]].filter((o) => !covers(o))
+            offsets = [free.find(inside) ?? free[0] ?? [sx, 0]]
           }
           for (const [dx, dy] of offsets) {
             const b = [x + dx - l.w / 2, y + dy - l.h / 2, x + dx + l.w / 2, y + dy + l.h / 2]

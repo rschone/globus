@@ -2,10 +2,11 @@ import { bbox, contains, normLon } from './geo.js'
 
 const withBox = (list) => list.map((x) => ({ ...x, box: bbox(x.polys) }))
 
+const offsets = new Map()
 /** UTC offset of a zone in hours at the given moment. */
 export function offsetAt(tz, date) {
-  const part = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'longOffset' })
-    .formatToParts(date).find((p) => p.type === 'timeZoneName').value
+  if (!offsets.has(tz)) offsets.set(tz, new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'longOffset' }))
+  const part = offsets.get(tz).formatToParts(date).find((p) => p.type === 'timeZoneName').value
   const m = part.match(/([+-])(\d+):(\d+)/)
   return m ? (m[1] === '-' ? -1 : 1) * (+m[2] + m[3] / 60) : 0
 }

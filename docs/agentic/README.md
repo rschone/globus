@@ -17,6 +17,7 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | [features/directions.md](features/directions.md) | cardinal directions tab |
 | [features/meridians-and-parallels.md](features/meridians-and-parallels.md) | meridians and parallels tab |
 | [features/find-place.md](features/find-place.md) | search, coordinates, the card, Wikipedia links |
+| [features/time-difference.md](features/time-difference.md) | time difference of two places, explained step by step |
 | [features/records.md](features/records.md) | record lists and quiz mode |
 | [features/layout.md](features/layout.md) | layout, small screens, projector, accessibility |
 | [features/about.md](features/about.md) | "O aplikaci" dialog: authors, sources, licences |
@@ -40,7 +41,8 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | which names show and when | [labels](features/labels.md) | `src/labels.js`, `src/places.js` |
 | directions | [directions](features/directions.md) | `src/tools/directions.js` |
 | meridians, parallels | [meridians and parallels](features/meridians-and-parallels.md) | `src/tools/lines.js` |
-| search, coordinate input, place card | [find a place](features/find-place.md) | `src/tools/place.js`, `src/geo.js` |
+| search, coordinate input, place card | [find a place](features/find-place.md) | `src/tools/place.js`, `src/combo.js`, `src/geo.js` |
+| time difference, clock changes, exceptions | [time difference](features/time-difference.md) | `src/timediff.js`, `src/tools/time.js`, `src/data.js` |
 | rankings, quiz | [records](features/records.md) | `src/tools/records.js`, `src/records/index.js` |
 | authors, attribution, licences | [about](features/about.md) | `src/about.js` |
 | page layout, styles | [layout](features/layout.md) | `src/style.css`, `src/records.css`, `index.html` |

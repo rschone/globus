@@ -1,6 +1,6 @@
 # Find a place
 
-[Index](../README.md). Tab "Najdi místo". Code: `src/tools/place.js`, parsing in `src/geo.js`.
+[Index](../README.md). Tab "Najdi místo". Code: `src/tools/place.js`, search and suggestions in `src/combo.js` (shared with [time difference](time-difference.md)), parsing in `src/geo.js`.
 
 ## What the user can do
 
@@ -12,8 +12,9 @@
 
 ## Search
 
-- `mount` indexes places (without `dup` entries) and countries.
-- `search` ranks: exact, prefix, word prefix, substring. Ties sort by Czech collation.
+- `placeIndex` indexes places (without `dup` entries) and countries.
+- `searchPlaces` ranks: exact, prefix, word prefix, substring. Ties sort by Czech collation.
+- `Combo` is the text input with the suggestion list and its keyboard control.
 - `rankings` adds matching record lists through `matchLists`.
 - `submit` order: empty input error; coordinates; else the highlighted suggestion, best place, best list.
 

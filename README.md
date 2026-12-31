@@ -1,6 +1,6 @@
 # Glóbus pro základní školy
 
-Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem základních škol. Umí přepínat mapy (terén, voda a mořské proudy, státy, časová pásma, podnebné pásy, litosférické desky, snímek z vesmíru), vysvětluje světové strany, poledníky a rovnoběžky, hledá místa podle názvu nebo souřadnic a ukazuje zeměpisné rekordy se zkoušením.
+Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem základních škol. Umí přepínat mapy (terén, voda a mořské proudy, státy, časová pásma, podnebné pásy, litosférické desky, snímek z vesmíru), vysvětluje světové strany, poledníky a rovnoběžky, hledá místa podle názvu nebo souřadnic, krok za krokem počítá časový rozdíl dvou míst a ukazuje zeměpisné rekordy se zkoušením.
 
 Aplikace zatím běží jen lokálně, na webu zveřejněná není.
 

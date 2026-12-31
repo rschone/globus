@@ -20,7 +20,9 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/data.js` | loading and queries: `loadData`, `makeData`, time zone helpers |
 | `src/geo.js` | pure geography: conversions, formatting, coordinate parsing, point in polygon. No DOM |
 | `src/places.js` | named places |
-| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/directions.js`, `src/tools/records.js` | the four tabs |
+| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/directions.js`, `src/tools/time.js`, `src/tools/records.js` | the five tabs |
+| `src/combo.js` | search by name and the suggestion list, shared by tabs |
+| `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
 
 `src/geo.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js` and `src/layers/plates-data.js` are imported by Node tests. Keep DOM and CSS imports out of them.

@@ -10,9 +10,10 @@ import directions from './tools/directions.js'
 import lines from './tools/lines.js'
 import place from './tools/place.js'
 import records from './tools/records.js'
+import time from './tools/time.js'
 
 // A new feature is a module with {id, name, mount, enter, exit, click}; adding it here gives it a tab.
-const tools = [directions, lines, place, records]
+const tools = [directions, lines, place, time, records]
 
 const $ = (s) => document.querySelector(s)
 const status = $('#status')
