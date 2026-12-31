@@ -2,7 +2,7 @@
 
 [Index](../README.md)
 
-**Nothing has been published yet. Publishing needs the user's explicit approval.**
+The app is live at https://rschone.github.io/globus/ from the public repository https://github.com/rschone/globus. **Every push and every new version needs the user's explicit approval.**
 
 `.github/workflows/pages.yml` runs only on manual dispatch: `npm ci`, `npm test`, `npm run build`, upload `dist/`, deploy to GitHub Pages. A push publishes nothing. Keep it manual until the user decides otherwise.
 
@@ -15,9 +15,8 @@
 
 ## Steps after approval
 
-1. Create the GitHub repository (the project may not be under git yet).
-2. In the repository settings set Pages source to "GitHub Actions".
-3. Push `main`.
-4. Open the URL from the workflow run and check that data, textures and tiles load.
+1. `git push origin main`.
+2. `gh workflow run pages.yml -R rschone/globus`, then `gh run list -R rschone/globus -L 1` for its state.
+3. Open the live URL and check that every map, a search and a deep zoom load without errors.
 
 The site lives in a subfolder. That works because Vite `base` is `./` and fetches use `import.meta.env.BASE_URL`.
