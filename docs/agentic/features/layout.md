@@ -1,6 +1,6 @@
 # Layout and responsiveness
 
-[Index](../README.md). Files: `index.html`, `src/style.css`, `src/records.css`, `src/layers/water.css`, `src/layers/plates.css`.
+[Index](../README.md). Files: `index.html`, `src/style.css`, `src/records.css`, `src/tools/time.css`, `src/layers/water.css`, `src/layers/plates.css`.
 
 ## What the user sees
 

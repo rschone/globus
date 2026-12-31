@@ -16,7 +16,7 @@ Click the globe or pick a preset spot. Arrows show north, south, east and west f
 
 - At a pole there is only one direction. Four arrows point away and there is no east or west.
 - Near a pole the north or south arrow continues over it.
-- `app.place` is shared with [find a place](find-place.md). A preset has a name but no `kind`, so its card there has no Wikipedia link.
+- `app.place` is shared with [find a place](find-place.md). A preset needs a `kind` for its card there to have a Wikipedia link; the equator spot in Kenya has none, because it is not a named place.
 
 ## Tests
 

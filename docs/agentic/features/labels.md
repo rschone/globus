@@ -22,7 +22,7 @@ Read names on the globe. More appear when zooming in. The "Názvy" checkbox hide
 | `priority` | placed before lower ones (plate names) |
 | `spots` | further `[lat, lon]` places; the last used, else the first free one |
 | `above` | drawn above its point, below when taken (current names) |
-| `anchor: 'side'` | placed beside its point, avoiding numbered markers |
+| `anchor: 'side'` | placed beside its point, avoiding numbered markers and the left and right edge of the stage |
 | `live` | function giving the current text, refreshed periodically |
 | `color`, `on`, `onClick` | colour variable, highlighted state, click handler |
 | `r` | distance from the centre, used by the pole labels above the surface |

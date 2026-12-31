@@ -25,7 +25,7 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
 
-`src/geo.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js` and `src/layers/plates-data.js` are imported by Node tests. Keep DOM and CSS imports out of them.
+`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js` and `src/layers/plates-data.js` are imported by Node tests. Keep DOM and CSS imports out of them.
 
 ## Start-up (`start` in `src/main.js`)
 
@@ -79,7 +79,7 @@ There is no `off`. A module that unsubscribes splices `globe.listeners.move`, as
 | Overlay id | Owner |
 |---|---|
 | `axis`, `grid` | `main.js` |
-| `tool` | the open tool (shared by all four) |
+| `tool` | the open tool (shared by all tabs) |
 | `currents` | water map |
 | `plate-motion` | plates map |
 

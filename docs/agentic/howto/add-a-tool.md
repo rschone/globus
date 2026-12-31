@@ -9,5 +9,7 @@
 5. A `move` listener added in `mount` must check `app.tool === this`.
 6. Build any user-supplied text with `textContent`.
 7. Reuse the classes `chips`, `card`, `hint`, `check`, `field`, `search` from `src/style.css`.
-8. Check the tab row still fits ([layout](../features/layout.md)).
-9. Add a page under `docs/agentic/features/` and link it from the index.
+8. Need to search places by name? Use `Combo`, `placeIndex` and `searchPlaces` from `src/combo.js`; `src/tools/time.js` shows two inputs side by side.
+9. Put calculations in a module without DOM, as `src/timediff.js` does, and test them.
+10. Check the tab rows at desktop and phone width ([layout](../features/layout.md)).
+11. Add a page under `docs/agentic/features/` and link it from the index.
