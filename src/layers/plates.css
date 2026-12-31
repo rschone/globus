@@ -1,0 +1,10 @@
+.label.k-plate { font-size: 1rem; font-weight: 800; }
+.label.k-feature { font-style: italic; font-weight: 750; color: #4a0f2e; }
+.label.k-volcano { color: #7a1500; }
+.label.k-volcano::before { content: '▲ '; color: #d8360c; font-size: .7rem; }
+.label.k-speed { font-size: .74rem; font-weight: 750; background: #fff; border: 1.5px solid var(--ink); border-radius: 6px; padding: 1px 5px; text-shadow: none; }
+#stage.plates-no-arrows .label.k-speed, #stage.plates-no-volcanoes .label.k-volcano { display: none; }
+.plates-key { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.plates-key li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; align-items: start; }
+.plates-checks { display: flex; flex-wrap: wrap; gap: 4px 16px; font-weight: 650; }
+#legend[open]:has(.plates-key) { max-height: calc(100% - 90px); overflow: auto; }

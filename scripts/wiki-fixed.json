@@ -1,0 +1,99 @@
+{
+  "river:Nil": [
+    "Nil"
+  ],
+  "river:Chuang-che (Žlutá řeka)": [
+    "Chuang-che",
+    "Žlutá řeka"
+  ],
+  "river:Jang-c’-ťiang (Dlouhá řeka)": [
+    "Jang-c’-ťiang",
+    "Jang-c'-ťiang",
+    "Dlouhá řeka"
+  ],
+  "range:Jeseníky": [
+    "Jeseníky (pohoří)",
+    "Hrubý Jeseník"
+  ],
+  "plain:Laplatská nížina": [
+    "La Platská nížina",
+    "Laplatská pánev",
+    "Pampa",
+    "Pampy"
+  ],
+  "desert:Namib": [
+    "Namib"
+  ],
+  "peak:Lysá hora": [
+    "Lysá hora (Moravskoslezské Beskydy)",
+    "Lysá hora (Beskydy)"
+  ],
+  "city:Mexico": [
+    "Ciudad de México",
+    "México (město)",
+    "Mexico City"
+  ],
+  "city:Janov": [
+    "Janov (Itálie)",
+    "Janov (Ligurie)",
+    "Janov (italské město)"
+  ],
+  "city:Kanton": [
+    "Kuang-čou"
+  ],
+  "city:Guadalajara": [
+    "Guadalajara (Mexiko)",
+    "Guadalajara (Jalisco)"
+  ],
+  "city:Córdoba": [
+    "Córdoba (Argentina)",
+    "Córdoba (argentinské město)"
+  ],
+  "point:Greenwich": [
+    "Greenwich (Londýn)",
+    "Královská greenwichská observatoř",
+    "Královská observatoř v Greenwichi"
+  ],
+  "country:Rusko": [
+    "Rusko"
+  ],
+  "country:Kiribati": [
+    "Kiribati"
+  ],
+  "country:Kongo": [
+    "Konžská republika"
+  ],
+  "country:Dem. rep. Kongo": [
+    "Konžská demokratická republika"
+  ],
+  "country:Myanmar (Barma)": [
+    "Myanmar",
+    "Barma"
+  ],
+  "country:Vánoční a Kokosové ostrovy": [],
+  "country:Svatý Martin (Nizozemsko)": [
+    "Sint Maarten",
+    "Svatý Martin (nizozemská část)"
+  ],
+  "country:Haiti": [
+    "Haiti"
+  ],
+  "country:Srí Lanka": [
+    "Srí Lanka"
+  ],
+  "country:Chorvatsko": [
+    "Chorvatsko"
+  ],
+  "country:Svatý Bartoloměj": [
+    "Svatý Bartoloměj (ostrov)"
+  ],
+  "country:Montserrat": [
+    "Montserrat (ostrov)"
+  ],
+  "country:Norfolk": [
+    "Norfolk (ostrov)"
+  ],
+  "country:Svatá Helena": [
+    "Svatá Helena (ostrov)"
+  ]
+}

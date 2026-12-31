@@ -1,0 +1,10 @@
+.label.k-current-warm, .label.k-current-cold { padding: 1px 6px; border-radius: 6px; background: #fffffff0; border: 2px solid currentColor; text-shadow: none; font-weight: 750; }
+.label.k-current-warm { color: #9c0b18; }
+.label.k-current-cold { color: #10287f; border-style: dashed; }
+.dark .label.k-current-warm, .label.k-current-warm.on { color: #fff; background: #9c0b18; border-color: #fff; }
+.dark .label.k-current-cold, .label.k-current-cold.on { color: #fff; background: #10287f; border-color: #fff; }
+
+.currents { display: grid; gap: 6px; margin-top: 10px; }
+.currents select { width: 100%; height: 2.3rem; padding: 4px 8px; }
+.currents p:empty { display: none; }
+#legend:has(.currents) { max-height: calc(100% - 90px); overflow-y: auto; }

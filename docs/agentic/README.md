@@ -1,0 +1,46 @@
+# Agent documentation
+
+What is built today. Plans are only in [roadmap.md](roadmap.md). The code is the source of truth: fix a page that disagrees with it.
+
+Start with [architecture.md](architecture.md), then open the page for your task.
+
+## Pages
+
+A new page gets one row here and, if it owns files, one row in Routing.
+
+| Page | Contents |
+|---|---|
+| [architecture.md](architecture.md) | modules, start-up, app object, coordinates, rendering, contracts, invariants |
+| [features/maps.md](features/maps.md) | switching maps and what each map does |
+| [features/globe-and-zoom.md](features/globe-and-zoom.md) | turning, zooming, the sharp detail patch, scale bar |
+| [features/labels.md](features/labels.md) | names on the globe |
+| [features/directions.md](features/directions.md) | cardinal directions tab |
+| [features/meridians-and-parallels.md](features/meridians-and-parallels.md) | meridians and parallels tab |
+| [features/find-place.md](features/find-place.md) | search, coordinates, the card, Wikipedia links |
+| [features/records.md](features/records.md) | record lists and quiz mode |
+| [features/layout.md](features/layout.md) | layout, small screens, projector, accessibility |
+| [features/about.md](features/about.md) | "O aplikaci" dialog: authors, sources, licences |
+| [howto/add-a-map.md](howto/add-a-map.md) | new map |
+| [howto/add-a-tool.md](howto/add-a-tool.md) | new tab |
+| [howto/add-a-record-list.md](howto/add-a-record-list.md) | new ranking |
+| [howto/add-places.md](howto/add-places.md) | new searchable places and their Wikipedia links |
+| [howto/rebuild-data.md](howto/rebuild-data.md) | sources and build scripts |
+| [howto/publish.md](howto/publish.md) | GitHub Pages |
+| [roadmap.md](roadmap.md) | planned, not built |
+
+## Routing
+
+| I want to change | Read | Files |
+|---|---|---|
+| map colours, legend, explanation | [maps](features/maps.md) | `src/maps.js`, `src/paint.js` |
+| water and currents | [maps](features/maps.md) | `src/layers/water.js`, `src/layers/currents.js` |
+| lithospheric plates | [maps](features/maps.md) | `src/layers/plates.js`, `src/layers/plates-data.js` |
+| zoom, dragging, flying, sharpness | [globe and zoom](features/globe-and-zoom.md) | `src/globe.js`, `src/detail.js` |
+| lines, dots, arrows on the globe | [architecture](architecture.md) | `src/globe.js` |
+| which names show and when | [labels](features/labels.md) | `src/labels.js`, `src/places.js` |
+| directions | [directions](features/directions.md) | `src/tools/directions.js` |
+| meridians, parallels | [meridians and parallels](features/meridians-and-parallels.md) | `src/tools/lines.js` |
+| search, coordinate input, place card | [find a place](features/find-place.md) | `src/tools/place.js`, `src/geo.js` |
+| rankings, quiz | [records](features/records.md) | `src/tools/records.js`, `src/records/index.js` |
+| authors, attribution, licences | [about](features/about.md) | `src/about.js` |
+| page layout, styles | [layout](features/layout.md) | `src/style.css`, `src/records.css`, `index.html` |

@@ -1,0 +1,138 @@
+const item = (name, lat, lon, value, where, note = '', more = {}) => ({ name, lat, lon, value, where, note, ...more })
+const cs = (page) => `https://cs.wikipedia.org/wiki/${page}`
+const en = (page) => `https://en.wikipedia.org/wiki/${page}`
+
+export default [
+  {
+    id: 'highest-mountains', group: 'Hory a pevnina', title: 'Nejvyšší hory světa', unit: 'm',
+    keywords: ['nejvyssi hora', 'nejvyssi hory', 'osmitisicovky'],
+    note: 'Výšky jsou nad hladinou moře. Všech 14 osmitisícovek leží v Himálaji a Karákóramu.',
+    source: cs('Osmitis%C3%ADcovka'),
+    items: [
+      item('Mount Everest', 27.988, 86.925, 8849, 'Nepál a Čína'),
+      item('K2 (Čhogori)', 35.881, 76.513, 8611, 'Pákistán a Čína'),
+      item('Kančendženga', 27.703, 88.148, 8586, 'Nepál a Indie'),
+      item('Lhoce', 27.962, 86.933, 8516, 'Nepál a Čína'),
+      item('Makalu', 27.89, 87.089, 8485, 'Nepál a Čína'),
+    ],
+  },
+  {
+    id: 'continent-summits', group: 'Hory a pevnina', title: 'Nejvyšší hora každého světadílu', unit: 'm', ranked: false,
+    keywords: ['koruna planety', 'nejvyssi hora svetadilu', 'nejvyssi hora evropy', 'nejvyssi hora afriky'],
+    note: 'Záleží na hranicích světadílů. V českých školách se za nejvyšší horu Evropy obvykle bere Mont Blanc, v Austrálii a Oceánii Puncak Jaya.',
+    source: cs('Koruna_planety'),
+    items: [
+      item('Mount Everest', 27.988, 86.925, 8849, 'Nepál a Čína', '', { continent: 'Asie' }),
+      item('Aconcagua', -32.653, -70.011, 6961, 'Argentina', '', { continent: 'Jižní Amerika' }),
+      item('Denali', 63.069, -151.007, 6190, 'USA (Aljaška)', 'Dříve se jmenovala Mount McKinley.', { continent: 'Severní Amerika' }),
+      item('Kilimandžáro', -3.076, 37.353, 5895, 'Tanzanie', '', { continent: 'Afrika' }),
+      item('Mount Vinson', -78.525, -85.617, 4892, 'Antarktida', '', { continent: 'Antarktida' }),
+      item('Puncak Jaya', -4.079, 137.158, 4884, 'Indonésie (Nová Guinea)', 'Na pevninské Austrálii je nejvyšší Mount Kosciuszko (2228 m).', { continent: 'Austrálie a Oceánie' }),
+      item('Mont Blanc', 45.833, 6.865, 4808, 'Francie a Itálie', 'Elbrus (5642 m) je vyšší, ale do Evropy se počítá jen při hranici vedené hlavním hřebenem Kavkazu.', { continent: 'Evropa' }),
+    ],
+  },
+  {
+    id: 'highest-mountains-czechia', group: 'Hory a pevnina', title: 'Nejvyšší hory Česka', unit: 'm',
+    keywords: ['nejvyssi hora ceska', 'nejvyssi hora ceske republiky', 'snezka'],
+    note: 'Vedlejší vrcholy se nepočítají. U některých hor se v různých zdrojích výška liší o 1 m.',
+    source: cs('Seznam_nejvy%C5%A1%C5%A1%C3%ADch_hor_v_%C4%8Cesku'),
+    items: [
+      item('Sněžka', 50.736, 15.74, 1603, 'Krkonoše'),
+      item('Luční hora', 50.728, 15.683, 1556, 'Krkonoše'),
+      item('Studniční hora', 50.727, 15.706, 1555, 'Krkonoše'),
+      item('Vysoké kolo', 50.777, 15.567, 1510, 'Krkonoše'),
+      item('Praděd', 50.083, 17.231, 1491, 'Hrubý Jeseník', 'Nejvyšší hora Moravy.'),
+    ],
+  },
+  {
+    id: 'highest-volcanoes', group: 'Hory a pevnina', title: 'Nejvyšší sopky světa', unit: 'm',
+    keywords: ['nejvyssi sopka', 'nejvyssi vulkan', 'nejvyssi cinna sopka'],
+    note: 'Počítá se nadmořská výška. Žebříček jen činných sopek chybí, protože není jasné, které sopky ještě činné jsou.',
+    source: en('List_of_volcanoes_by_elevation'),
+    items: [
+      item('Ojos del Salado', -27.109, -68.541, 6893, 'Chile a Argentina'),
+      item('Monte Pissis', -27.755, -68.799, 6793, 'Argentina'),
+      item('Nevado Tres Cruces', -27.096, -68.779, 6748, 'Chile a Argentina'),
+      item('Llullaillaco', -24.72, -68.537, 6739, 'Chile a Argentina'),
+      item('Tipas', -27.196, -68.561, 6660, 'Argentina'),
+    ],
+  },
+  {
+    id: 'longest-ranges', group: 'Hory a pevnina', title: 'Nejdelší pohoří na souši', unit: 'km',
+    keywords: ['nejdelsi pohori', 'nejdelsi horske pasmo'],
+    note: 'Délky jsou přibližné, záleží na tom, kde se pohoří ohraničí. Podmořské hřbety se nepočítají.',
+    source: cs('Transantarktick%C3%A9_poho%C5%99%C3%AD'),
+    items: [
+      item('Andy', -32, -70, 7240, 'Jižní Amerika', 'Uvádí se i 7000 až 9000 km.', { approx: true }),
+      item('Skalnaté hory', 40, -106, 4800, 'USA a Kanada', '', { approx: true }),
+      item('Velké předělové pohoří', -33.6, 150.2, 3500, 'Austrálie', '', { approx: true }),
+      item('Transantarktické pohoří', -84, 170, 3500, 'Antarktida', '', { approx: true }),
+      item('Kchun-lun-šan', 36, 84, 3000, 'Čína', '', { approx: true }),
+    ],
+  },
+  {
+    id: 'largest-deserts', group: 'Hory a pevnina', title: 'Největší pouště (bez polárních)', unit: 'km²',
+    keywords: ['nejvetsi poust', 'sahara', 'nejvetsi horka poust'],
+    note: 'Polární pustiny nepočítáme: antarktická (asi 14 milionů km²) i arktická jsou větší než Sahara. Sahara je největší horká poušť.',
+    source: cs('Pou%C5%A1%C5%A5'),
+    items: [
+      item('Sahara', 23, 10, 9100000, 'severní Afrika', '', { approx: true }),
+      item('Arabská poušť', 21, 49, 2330000, 'Arabský poloostrov', '', { approx: true }),
+      item('Gobi', 43, 105, 1300000, 'Mongolsko a Čína', 'Chladná poušť.', { approx: true }),
+      item('Kalahari', -23, 22, 930000, 'jižní Afrika', '', { approx: true }),
+      item('Patagonská poušť', -45, -69, 670000, 'Argentina', '', { approx: true }),
+    ],
+  },
+  {
+    id: 'largest-islands', group: 'Hory a pevnina', title: 'Největší ostrovy světa', unit: 'km²',
+    keywords: ['nejvetsi ostrov', 'nejvetsi ostrovy'],
+    note: 'Austrálie se bere jako světadíl, ne jako ostrov. Rozlohy se v různých zdrojích trochu liší.',
+    source: cs('Gr%C3%B3nsko'),
+    items: [
+      item('Grónsko', 72, -40, 2166086, 'patří k Dánsku'),
+      item('Nová Guinea', -5.5, 141.5, 786000, 'Indonésie a Papua-Nová Guinea', '', { approx: true }),
+      item('Borneo', 0.5, 114, 748000, 'Indonésie, Malajsie a Brunej', '', { approx: true }),
+      item('Madagaskar', -19.5, 46.7, 587000, 'Madagaskar', '', { approx: true }),
+      item('Baffinův ostrov', 68, -72, 507451, 'Kanada'),
+    ],
+  },
+  {
+    id: 'largest-peninsulas', group: 'Hory a pevnina', title: 'Největší poloostrovy světa', unit: 'km²',
+    keywords: ['nejvetsi poloostrov', 'nejvetsi poloostrovy'],
+    note: 'Rozloha poloostrova záleží na tom, kudy vede jeho hranice. Další pořadí (Somálský poloostrov, Labrador) se ve zdrojích liší.',
+    source: 'https://www.worldatlas.com/peninsulas/15-largest-peninsulas-in-the-world-56857.html',
+    items: [
+      item('Arabský poloostrov', 23, 45, 3237500, 'jihozápadní Asie', '', { approx: true }),
+      item('Přední Indie', 17, 77, 2072000, 'jižní Asie', '', { approx: true }),
+      item('Zadní Indie', 16, 103, 2000000, 'jihovýchodní Asie', '', { approx: true }),
+    ],
+  },
+  {
+    id: 'lowest-places', group: 'Hory a pevnina', title: 'Nejníže položená místa na souši', unit: 'm',
+    keywords: ['nejnizsi misto', 'proklaliny', 'deprese', 'pod hladinou more'],
+    note: 'Čísla jsou metry nad mořem, minus znamená pod hladinou. Místa pod ledem Antarktidy se nepočítají.',
+    source: cs('Mrtv%C3%A9_mo%C5%99e'),
+    items: [
+      item('Mrtvé moře (břeh)', 31.5, 35.48, -430, 'Izrael a Jordánsko', 'Hladina stále klesá, dnes se uvádí i asi -440 m.', { approx: true }),
+      item('Galilejské jezero', 32.82, 35.59, -212, 'Izrael', '', { approx: true }),
+      item('Asalské jezero', 11.65, 42.42, -155, 'Džibutsko', 'Nejnižší místo Afriky.', { approx: true }),
+      item('Turfanská proláklina', 42.67, 89.27, -154, 'Čína'),
+      item('Katarská proláklina', 29.5, 27.0, -133, 'Egypt'),
+    ],
+  },
+  {
+    id: 'continents-by-area', group: 'Hory a pevnina', title: 'Světadíly podle rozlohy', unit: 'km²',
+    keywords: ['nejvetsi svetadil', 'nejmensi svetadil', 'rozloha svetadilu', 'kontinenty'],
+    note: 'Rozlohy jsou zaokrouhlené a záleží na hranicích světadílů (hlavně Evropy a Asie).',
+    source: cs('Austr%C3%A1lie_a_Oce%C3%A1nie'),
+    items: [
+      item('Asie', 48, 92, 44600000, 'východní polokoule', '', { approx: true }),
+      item('Afrika', 8, 20, 30300000, 'obě strany rovníku', '', { approx: true }),
+      item('Severní Amerika', 47, -102, 24700000, 'severní polokoule', 'Uvádí se i 24,2 milionu km².', { approx: true }),
+      item('Jižní Amerika', -12, -57, 17800000, 'převážně jižní polokoule', '', { approx: true }),
+      item('Antarktida', -82, 60, 14000000, 'okolo jižního pólu', '', { approx: true }),
+      item('Evropa', 52, 24, 10500000, 'severní polokoule', 'Uvádí se i 10,2 milionu km².', { approx: true }),
+      item('Austrálie a Oceánie', -25, 134, 8500000, 'jižní polokoule a Tichý oceán', 'Samotná pevninská Austrálie je menší.', { approx: true }),
+    ],
+  },
+]

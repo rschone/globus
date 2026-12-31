@@ -1,0 +1,14 @@
+.about-link { justify-self: start; border: 0; background: none; padding: 0; font-size: .88rem; color: var(--muted); text-decoration: underline; }
+.about-link:hover { color: var(--ink); }
+#about { width: min(40rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 14px; padding: 20px 22px 26px; color: var(--ink); font-size: .94rem; overflow-wrap: anywhere; }
+#about::backdrop { background: #14263d99; }
+#about form { position: sticky; top: 0; float: right; margin-left: 12px; }
+#about button { border: 0; border-radius: 9px; background: var(--tint); padding: 8px 14px; font-weight: 700; }
+#about h2 { margin: 0 0 8px; font-size: 1.5rem; line-height: 1.2; }
+#about h3 { margin: 18px 0 6px; }
+#about dt { margin-top: 4px; font-weight: 750; color: var(--ink); }
+#about dd { margin-top: -8px; font-weight: 450; }
+#about ul { margin: 4px 0; padding-left: 1.2rem; }
+#about dd ul { font-size: .82rem; color: var(--muted); }
+#about dd span[lang=en] { display: block; font-size: .82rem; color: var(--muted); }
+#about a { color: #0b3f73; }

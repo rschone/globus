@@ -1,0 +1,23 @@
+#tabs { gap: 10px; justify-content: space-between; }
+
+.records { display: grid; gap: 14px; }
+.records h3:focus { outline: none; }
+.records .chips button { text-align: left; }
+.records .back { justify-self: start; border: 0; background: none; padding: 0; font-weight: 650; }
+.ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ranking li { display: grid; gap: 4px; justify-items: start; background: var(--tint); border: 2px solid transparent; border-radius: 10px; padding: 8px 10px; }
+.ranking li.selected { border-color: var(--ink); background: #fff; }
+.ranking .item { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 8px; width: 100%; border: 0; background: none; padding: 0; text-align: left; }
+.ranking .item > span { grid-column: 2; }
+.ranking .item > b { grid-row: span 4; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: .9rem; }
+.ranking .name { font-weight: 750; }
+.ranking .value { font-weight: 650; font-variant-numeric: tabular-nums; }
+.ranking .where, .ranking .note { font-size: .9rem; color: var(--muted); }
+.ranking .reveal { margin-left: 34px; border: 0; border-radius: 8px; padding: 5px 10px; background: var(--sun); font-weight: 700; font-size: .9rem; }
+.source { font-size: .88rem; overflow-wrap: anywhere; }
+
+.label.k-rank { min-width: 26px; height: 26px; padding: 0 5px; border-radius: 13px; display: grid; place-items: center; background: var(--ink); color: #fff; border: 2px solid #fff; font-size: 13px; font-weight: 800; text-shadow: none; box-shadow: 0 1px 5px #0007; pointer-events: auto; cursor: pointer; }
+.label.k-rank.on { background: var(--sun); color: var(--ink); z-index: 1; }
+.label.k-rank::after { content: ''; position: absolute; left: 50%; top: 50%; margin-top: -1.5px; width: max(0px, var(--len, 0px) - 26px); height: 3px; background: var(--ink); box-shadow: 0 0 0 1px #fff; transform-origin: 0 50%; transform: rotate(var(--ang, 0rad)) translateX(13px); }
+.dark .label.k-rank:not(.on) { color: #fff; }
+.dark .label.k-rank.on { color: var(--ink); }

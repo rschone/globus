@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Glóbus pro základní školy</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%234f97c6'/><path d='M8 9c5-4 9 0 7 4s4 5 1 10-8-1-8-5-3-6 0-9zM20 6c4 1 8 5 7 9s-6 1-7-3-2-6 0-6z' fill='%238cc084'/></svg>">
+  </head>
+  <body>
+    <main id="stage">
+      <div id="labels" aria-hidden="true"></div>
+      <p id="status" role="status">Načítám glóbus…</p>
+      <div id="view">
+        <button type="button" id="in" aria-label="Přiblížit">+</button>
+        <button type="button" id="out" aria-label="Oddálit">−</button>
+        <button type="button" id="home">Celá Země</button>
+      </div>
+      <div id="scale" hidden></div>
+      <output id="cursor"></output>
+      <details id="legend" open></details>
+    </main>
+    <aside id="panel">
+      <h1>Glóbus</h1>
+      <fieldset><legend>Mapa</legend><div id="maps"></div></fieldset>
+      <div class="toggles">
+        <label class="check"><input type="checkbox" id="names" checked> Názvy</label>
+        <label class="check"><input type="checkbox" id="grid" checked> Zeměpisná síť</label>
+      </div>
+      <div id="tabs" role="tablist" aria-label="Co chceš dělat"></div>
+      <div id="tools"></div>
+      <button type="button" id="about-open" class="about-link">O aplikaci</button>
+    </aside>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

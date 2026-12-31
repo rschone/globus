@@ -1,0 +1,121 @@
+# Architecture
+
+[Index](README.md)
+
+A static page with no backend. All data is files under `public/`, fetched by the browser.
+
+## Module map
+
+| File | Role |
+|---|---|
+| `index.html` | static skeleton: stage, side panel, legend |
+| `src/main.js` | start-up, map switching, tabs, grid, axis, pole labels, view buttons, scale bar, cursor readout |
+| `src/globe.js` | `Globe`: scene, camera, controls, overlays; drawing helpers `line`, `parallel`, `meridian`, `dot`, `arrowHead`, `axis` |
+| `src/detail.js` | `Detail`: sharp patch over the visible part ([globe and zoom](features/globe-and-zoom.md)) |
+| `src/labels.js` | `Labels`: HTML names over the canvas ([labels](features/labels.md)) |
+| `src/about.js` | "O aplikaci" dialog ([about](features/about.md)) |
+| `src/maps.js` | list of maps, in menu order |
+| `src/paint.js` | shared canvas drawing: `pathOf`, `water`, `borders`, `kinds`, `towns`, `colorRow` |
+| `src/layers/water.js`, `src/layers/plates.js` | maps big enough to have their own module |
+| `src/data.js` | loading and queries: `loadData`, `makeData`, time zone helpers |
+| `src/geo.js` | pure geography: conversions, formatting, coordinate parsing, point in polygon. No DOM |
+| `src/places.js` | named places |
+| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/directions.js`, `src/tools/records.js` | the four tabs |
+| `src/records/index.js` | record lists and the query matcher |
+
+`src/geo.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js` and `src/layers/plates-data.js` are imported by Node tests. Keep DOM and CSS imports out of them.
+
+## Start-up (`start` in `src/main.js`)
+
+1. Create `Globe` and `Labels`, then `await loadData()`.
+2. Build the `app` object, the map radios and the tabs. Every tool's `mount` runs once here.
+3. Add the axis, pole labels and grid overlays. Wire globe events and controls.
+4. `await showMap(maps[0])`, then open the directions tab if no tab is open yet.
+5. In dev mode only, set `window.app`.
+
+Any error lands in `fail`, which shows one Czech message in the status line.
+
+## The app object
+
+| Field | Meaning |
+|---|---|
+| `globe`, `labels`, `data` | the instances above |
+| `place` | last chosen point `{lat, lon, name?, kind?}`, shared by the directions and place tabs |
+| `tool` | the open tool |
+| `map` | the shown map |
+| `openTool(id)` | calls `exit` on the old tool, `enter` on the new one, updates tabs |
+
+## Coordinates
+
+- Points in app code are `lat, lon` in degrees. North and east are positive.
+- `toXYZ(lat, lon, r)`: the Earth has radius 1, `x = cos(lat) cos(lon)`, `y = sin(lat)`, `z = -cos(lat) sin(lon)`. `fromXYZ` is the inverse.
+- Shapes in `public/data` and `raw/` are `[lon, lat]`.
+- Base textures are equirectangular: north at the top, longitude -180 at the left.
+- `data.elevation` reads a coarse grid. Summits read far below their real height.
+- Polygons are cut at the 180th meridian. `contains` does no wrapping.
+
+## Rendering on demand
+
+`Globe.tick` runs every animation frame but renders only when `globe.dirty` is true or the controls moved. **Anything that changes what is on screen must set `globe.dirty = true`.** `setOverlay`, `lookAt`, `labels.setMap` and `labels.pin` already do.
+
+A render does, in order: fit markers to the zoom, emit `move`, tell `Detail`, draw. Labels are laid out on `move`.
+
+## Events
+
+| `globe.on(...)` | Payload | Listeners |
+|---|---|---|
+| `move` | none, after camera or content changes | labels, scale bar, tools and maps that resize their drawings |
+| `click` | `{lat, lon}`, a press released without dragging | `main.js` forwards it to `app.tool.click` |
+| `hover` | `{lat, lon}` or `null` | cursor readout |
+
+There is no `off`. A module that unsubscribes splices `globe.listeners.move`, as the water and plates maps do.
+
+## Overlays and pinned labels
+
+`globe.setOverlay(id, objects)` replaces the whole group with that id and disposes the old geometry. No objects removes it.
+
+| Overlay id | Owner |
+|---|---|
+| `axis`, `grid` | `main.js` |
+| `tool` | the open tool (shared by all four) |
+| `currents` | water map |
+| `plate-motion` | plates map |
+
+`labels.pin(id, list)` works the same way for labels that always show. Ids in use: `poles`, `tool`, `current`.
+
+## Module contracts
+
+**Tool** (listed in `tools` in `src/main.js`): `{id, name, mount(el, app), enter(), exit(), click(point)}`. `mount` builds the panel once. `exit` must clear the `tool` overlay and pin. `click` receives every globe click while the tab is open.
+
+**Map** (listed in `maps` in `src/maps.js`):
+
+| Member | Required | Meaning |
+|---|---|---|
+| `id`, `name`, `swatch` | yes | radio value, Czech name, CSS background for the menu |
+| `text` | yes | explanation in the legend box (trusted HTML) |
+| `legend()` | yes | HTML string, may be empty |
+| `labels(data)` | yes | list of `{name, lat, lon, kind, rank, live?}` |
+| `image` | no | file name in `public/textures/`, drawn under `draw` |
+| `draw(ctx, W, H, data)` | no | paints a world map W by H pixels |
+| `load()` | no | fetches own data; called on every switch, so it must cache |
+| `mount(app, legendEl)`, `unmount(app)` | no | add and remove overlays, controls, listeners, timers |
+| `dark` | no | light label text |
+
+**Record list**: see [records](features/records.md).
+
+## Invariants
+
+| Rule | If broken |
+|---|---|
+| Set `globe.dirty` after a visual change | nothing updates until the globe moves |
+| `draw` paints in proportion to `W`, never calls `setTransform` or `resetTransform` | the detail patch is offset or wrongly scaled |
+| `draw` reads shapes from its `data` argument | the patch loses the fine shapes and draws everything |
+| A map's picture is opaque: `image` with tiles, or `draw` covering the whole canvas | the patch shows black areas |
+| `unmount` removes everything `mount` added | leftovers stay on the next map |
+| `exit` of a tool clears its overlay and pin | another tab draws over them |
+| Strings from input or URLs never reach `innerHTML` | script injection, once tasks are shared by link |
+| Fetch with `import.meta.env.BASE_URL` | files are missing on GitHub Pages |
+
+## Tests
+
+`npm test` runs `test/*.test.js` in Node. They cover pure logic and data consistency (places, shapes, records, currents, plates, detail planning, tiles, docs links). Nothing tests the DOM or WebGL: check UI changes in a browser.
