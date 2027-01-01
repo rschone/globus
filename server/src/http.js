@@ -26,6 +26,9 @@ export function corsHeaders(origin, list) {
   }
 }
 
+/** The token of an Authorization header, when it has the shape of one of ours. */
+export const bearer = (header) => /^Bearer ([A-Za-z0-9_-]{32})$/.exec(header ?? '')?.[1]
+
 /** localhost or an address of a home or school network. */
 export function isLocalHost(hostname) {
   if (hostname === 'localhost' || hostname === '[::1]') return true

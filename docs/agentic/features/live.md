@@ -11,6 +11,7 @@ Only in `npm run dev`, or in a build with `VITE_LIVE_URL` (the address of the ga
 | File | Role |
 |---|---|
 | `src/live/protocol.js` | what client and server agree on: messages, limits, names, Czech error texts. No DOM |
+| `src/live/qr.js` | the QR code of the join address (`lean-qr`, MIT, no dependencies), drawn in the page; loaded only by a host |
 | `src/live/client.js` | `api` (HTTP) and `connect` (a socket that reconnects). No DOM |
 | `src/live/ui.js`, `src/live/ui.css` | sign-in, creating, joining, both lobbies; mounts the game screens once it starts |
 | `src/quiz/play.js`, `src/quiz/play-live.js` | the running game of the host and of a child |
@@ -21,7 +22,7 @@ Only in `npm run dev`, or in a build with `VITE_LIVE_URL` (the address of the ga
 ## Flow
 
 1. Teacher: signs in ([below](#who-may-host)) from "Živá hra" on a set or beforehand: e-mail, own key (a 6-digit code in local trial mode). Then then the time per question (as in the set, 20 to 90 s, or no limit) and points for speed (off by default).
-2. The lobby fills the window: PIN, web address, names, removing a child, "Začít".
+2. The lobby fills the window: QR code, PIN, web address, names, removing a child, "Začít". The code holds the app's address with `#hra=<PIN>`, so a scan leads to the nickname; it is not shown at a localhost address. During the game a click on the PIN shows it again.
 3. Child: "Připojit se ke hře" on the tab "Úlohy" or the address `#hra=<PIN>`, then the PIN and a name. Nothing else is asked. While a child joins and waits, the map button, switches, tabs and "O aplikaci" are hidden; on an upright phone or a low window (500 px or less) the form takes the whole screen and the globe is only made invisible, so it keeps its size (`body.live-joining`).
 4. The server reveals a question when its time is up or every connected child has answered; the host can do it earlier.
 5. After the end the host closes the game, which deletes it.
@@ -40,7 +41,7 @@ The way in for grown-ups is "Přihlášení pro učitele", below the sets on the
 - "Učitelé" adds, removes and gives a new key. A key is shown once, with a message ready to pass on; only its hash is kept. A teacher's key is typed with or without dashes, in any case; `ADMIN_KEY` must match exactly. The field says to type the key exactly as written, the same for everybody.
 - Removing a teacher or making a new key ends that teacher's sign-ins at once. Running games go on.
 - `ADMINS` and `ADMIN_KEY` cannot be changed in the app. Rights are checked on the server at every call.
-- A wrong key, an unknown address and a removed teacher look the same. Ten wrong tries lock an address for 10 minutes.
+- A wrong key, an unknown address and a removed teacher look the same. Wrong keys are limited in 10 minutes to 15 for an address from one IP, 20 for an IP and 50 for an address from everywhere; then `too-many` until 10 minutes after the last counted try.
 - Under `npm run dev` of `server/` the second step is a 6-digit code shown on the screen; without `ADMINS` everybody who signs in is an administrator.
 
 ## HTTP
@@ -79,7 +80,7 @@ Keys never go in an address. The first message says who it is.
 |---|---|---|
 | `Game` | the set, shapes, names, ids, hashed keys, answers, points | "Zavřít hru" or "Zrušit hru", else 24 h after creation |
 | `Lobby` | teachers: e-mail, hash of the key, dates of adding and last sign-in | removed by an administrator |
-| `Lobby` | hashes of codes, tokens and of addresses that tried, times of sent codes and wrong keys | codes 10 min, tokens 12 h; expired rows are removed at a later sign-in request |
+| `Lobby` | hashes of codes, tokens, and of addresses and IPs that tried, times of sent codes and wrong keys | codes 10 min, tokens 12 h; an alarm deletes expired rows |
 | teacher's tab, `sessionStorage` | `globus-teacher` (token), `globus-live` (PIN and host key) | the tab is closed |
 | child's tab, `sessionStorage` | `globus-live` (PIN, id, key, name) | leaving the game, or the tab is closed |
 

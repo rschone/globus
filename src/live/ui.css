@@ -6,10 +6,16 @@
 .live-me { font-size: 1.8rem; font-weight: 800; overflow-wrap: anywhere; }
 
 /* The host's lobby is read from the back of a classroom, so it takes the whole window. */
-.live.live-screen { position: fixed; inset: 0; z-index: 50; overflow: auto; background: #fff; padding: 3vh 4vw; text-align: center; align-content: start; justify-items: center; }
+.live.live-screen { gap: min(14px, 1vh); position: fixed; inset: 0; z-index: 50; overflow: auto; background: #fff; padding: 3vh 4vw; text-align: center; align-content: start; justify-items: center; }
 .live-screen h3 { font-size: clamp(1.2rem, 3vw, 2rem); overflow-wrap: anywhere; }
 .live-how { font-size: clamp(1rem, 2.4vw, 1.6rem); overflow-wrap: anywhere; }
-.live-pin { font-size: clamp(3.5rem, 17vw, 13rem); font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; margin: 2vh 0; }
+/* The code is scanned from the back of the room: as tall as leaves the names and buttons on the screen. */
+.live-way { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2vh 4vw; max-width: 100%; }
+/* Beside the code where there is room for the PIN, under it where there is not. */
+.live-way > div { flex: 1 1 30rem; min-width: 0; max-width: 62vw; }
+@media (max-width: 900px) { .live-way > div { max-width: 100%; flex-basis: 100%; } }
+.live-qr { display: block; width: min(46vh, 80vw); aspect-ratio: 1; flex: none; }
+.live-pin { font-size: clamp(3.5rem, 13vw, 13rem); font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; margin: 2vh 0; }
 .live-count { font-size: clamp(1.1rem, 2.4vw, 1.6rem); font-weight: 700; }
 .live-names { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .live-names li { display: flex; align-items: center; gap: 8px; max-width: 100%; border: 2px solid var(--line); border-radius: 10px; padding: 2px 2px 2px 12px; font-size: 1.15rem; font-weight: 650; overflow-wrap: anywhere; }
@@ -35,4 +41,20 @@ body.live-joining :is(#map-open, .toggles, #tabs, #about-open) { display: none; 
   body.live-joining #panel { position: fixed; inset: 0; z-index: 20; padding: 10px 16px; }
   body.live-joining #head { display: none; }
   body.live-joining .tool, body.live-joining .live, body.live-joining .live form { gap: 8px; }
+}
+
+/* During the game the PIN brings the code back. */
+.live-pin-again { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.build .live-pin-again, .qp-top .live-pin-again { min-height: 0; background: none; padding: 0; }
+.live-again { border: 0; border-radius: 16px; padding: 20px; background: #fff; color: var(--ink); text-align: center; }
+.live-again::backdrop { background: #14263dcc; }
+.live-again .live-qr { width: min(68vh, 82vw); margin: 0 auto; }
+.live-again-pin { font-size: 2.5rem; font-weight: 800; margin: 4px 0 12px; }
+.live-again button { min-height: 2.75rem; min-width: 10rem; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font: inherit; font-weight: 650; }
+
+/* A whole class still fits under the code. */
+@media (min-width: 900px) {
+  .live-names:has(li:nth-child(21)) { gap: 4px; }
+  .live-names:has(li:nth-child(21)) li { font-size: .95rem; }
+  .live-names:has(li:nth-child(21)) button { min-width: 2rem; min-height: 2rem; }
 }

@@ -1,5 +1,6 @@
 // The two screens of a live game: the projector and a child's own device. They have views only, never a state.
 import { h } from '../dom.js'
+import { pinTag } from '../live/qr.js'
 import { dot } from '../globe.js'
 import { formatPoint } from '../geo.js'
 import { answerType, parseNumber, points } from './model.js'
@@ -64,7 +65,7 @@ export function liveScreens(k) {
       button('Ne', () => ask(false), { className: 'qp-quit', 'data-key': 'stay' }))
   }
 
-  const head = (done) => k.top(`Otázka ${v.index + 1} z ${v.total}${host ? ` · PIN ${pinText(k.pin)}` : ''}`, done, v.total, exit())
+  const head = (done) => k.top(host ? h('span', {}, `Otázka ${v.index + 1} z ${v.total} · `, pinTag(k.pin, pinText(k.pin))) : `Otázka ${v.index + 1} z ${v.total}`, done, v.total, exit())
 
   /* ---------------- a child's screen ---------------- */
 

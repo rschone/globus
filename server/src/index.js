@@ -1,16 +1,15 @@
 // The Cloudflare side: routes, the two Durable Objects and their sockets. The rules are in the other modules.
 import { DurableObject } from 'cloudflare:workers'
 import { HELLO_MS, MAX_BODY, isPin } from '../../src/live/protocol.js'
-import { adminKey, auth, cleanEmail, signInMode } from './auth.js'
+import { adminKey, auth, cleanEmail, couldSignIn, signInMode } from './auth.js'
 import { createGame, prepareGame } from './game.js'
-import { corsHeaders, fail, isLocalHost, readJson, reply } from './http.js'
-import { counter } from './limits.js'
+import { bearer, corsHeaders, fail, isLocalHost, readJson, reply } from './http.js'
+import { WRONG_PINS_A_MINUTE, counter, network } from './limits.js'
 import { newPin } from './secret.js'
 import { sqlStore } from './sql-store.js'
 
 const SMALL_BODY = 4096
 const MAX_SOCKETS = 250
-const WRONG_PINS_A_MINUTE = 200
 
 /** Sign-in and the count of wrong PINs of one address. One object for everybody. */
 export class Lobby extends DurableObject {
@@ -19,13 +18,29 @@ export class Lobby extends DurableObject {
     this.auth = auth(sqlStore(ctx.storage))
     this.wrong = counter(WRONG_PINS_A_MINUTE, 60_000)
   }
-  start(args) { return this.auth.start(args) }
-  verify(args) { return this.auth.verify(args) }
-  verifyKey(args) { return this.auth.verifyKey(args) }
+  start(args) { return this.thenWake(this.auth.start(args)) }
+  verify(args) { return this.thenWake(this.auth.verify(args)) }
+  verifyKey(args) { return this.thenWake(this.auth.verifyKey(args)) }
   me(args) { return this.auth.me(args) }
   manage(args) { return this.auth.manage(args) }
   blocked(ip) { return this.wrong.blocked(ip) }
   miss(ip) { this.wrong.hit(ip) }
+
+  /** Rows expire also when nobody asks again, so an alarm deletes them; one write for a burst of requests. */
+  async thenWake(result) {
+    const out = await result
+    const due = this.auth.due()
+    if (due === null) return out
+    const set = await this.ctx.storage.getAlarm()
+    if (set === null || due < set) await this.ctx.storage.setAlarm(due)
+    return out
+  }
+
+  async alarm() {
+    const next = this.auth.sweep()
+    // At most one pass over the rows a minute, however closely their ends follow each other.
+    if (next !== null) await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 60_000))
+  }
 }
 
 /** One game, named by its PIN. */
@@ -152,11 +167,11 @@ function sendCode(env, code) {
 async function route(request, env, cors) {
   const url = new URL(request.url)
   const { pathname } = url
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
+  const ip = network(request.headers.get('CF-Connecting-IP') ?? 'local')
   const lobby = named(env, env.LOBBY, 'lobby')
   const dev = env.DEV_LOGIN === '1'
   const local = dev && isLocalHost(url.hostname)
-  const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
+  const token = bearer(request.headers.get('Authorization'))
   const game = (pin) => named(env, env.GAME, pin)
   const who = { dev, admins: env.ADMINS, adminKey: adminKey(env) }
 
@@ -166,9 +181,12 @@ async function route(request, env, cors) {
     const mode = signInMode(env, isLocalHost(url.hostname))
     // Without a way to sign in, say so before anything is counted or kept.
     if (mode === 'off') return fail('mail-off', cors)
+    // What cannot be right never reaches the lobby object.
+    if (pathname === '/auth/verify' && !couldSignIn(body)) return fail('bad-code', cors)
+    if (pathname === '/auth/start' && !cleanEmail(body.email)) return fail('bad-email', cors)
     if (pathname === '/auth/start') {
       // The same for every address: nothing tells who is on the list.
-      if (mode === 'key') return cleanEmail(body.email) ? reply({ ok: true, mode }, cors) : fail('bad-email', cors)
+      if (mode === 'key') return reply({ ok: true, mode }, cors)
       const out = await lobby.start({ ...who, ip, email: body.email })
       return out.error ? fail(out.error, cors) : reply({ ok: true, ...sendCode(env, out.code) }, cors)
     }
@@ -178,7 +196,7 @@ async function route(request, env, cors) {
   }
 
   if (request.method === 'GET' && pathname === '/me') {
-    const user = await lobby.me({ ...who, token })
+    const user = token && (await lobby.me({ ...who, token }))
     return user ? reply(user, cors) : fail('login', cors)
   }
 
@@ -189,6 +207,7 @@ async function route(request, env, cors) {
       ? (renew ? request.method === 'POST' && 'rekey' : request.method === 'DELETE' && 'remove')
       : (request.method === 'GET' && 'list') || (request.method === 'POST' && 'add')
     if (!action) return missing(cors)
+    if (!token) return fail('login', cors)
     let email
     if (action === 'add') {
       const { body, error } = await readJson(request, SMALL_BODY)
@@ -200,7 +219,7 @@ async function route(request, env, cors) {
   }
 
   if (request.method === 'POST' && pathname === '/games') {
-    if (!(await lobby.me({ ...who, token }))) return fail('login', cors)
+    if (!token || !(await lobby.me({ ...who, token }))) return fail('login', cors)
     const { body, error } = await readJson(request, MAX_BODY)
     if (error) return fail(error, cors)
     const ready = prepareGame(body)

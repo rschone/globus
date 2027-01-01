@@ -12,8 +12,12 @@ export const SENDS_PER_ADDRESS = 30
 const SEND_WINDOW = 10 * 60_000
 
 export const KEY_MIN = 12
-export const KEY_TRIES = 10
-const KEY_WINDOW = 10 * 60_000
+export const KEY_WINDOW = 10 * 60_000
+// Wrong keys: of one address from one IP, of one IP, and of one address from everywhere. The last is far higher,
+// so that a stranger who knows the administrator's address cannot lock them out with a few tries.
+export const PAIR_TRIES = 15
+export const IP_TRIES = 20
+export const ADDRESS_TRIES = 50
 
 // A teacher's key, typed from paper: no 0 O 1 I L.
 export const KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -38,6 +42,10 @@ export function cleanEmail(value) {
   const email = value.trim().toLowerCase()
   return email.length <= 254 && EMAIL.test(email) ? email : null
 }
+
+/** Whether the body of a sign-in could be right at all, decided without any storage. */
+export const couldSignIn = (body) =>
+  Boolean(cleanEmail(body.email)) && typeof body.code === 'string' && body.code.length > 0 && body.code.length <= 1000
 
 const emailHash = (email) => hash(`email:${email}`)
 const codeHash = (email, code) => hash(`code:${email}:${code}`)
@@ -68,12 +76,33 @@ const adminByCode = async (id, { admins, dev }) =>
  */
 export function auth(store, now = Date.now) {
   const perAddress = counter(SENDS_PER_ADDRESS, SEND_WINDOW, now)
-  const wrongKeys = counter(KEY_TRIES, KEY_WINDOW, now)
+  let due = null
 
-  function sweep() {
-    for (const prefix of ['code:', 'token:', 'sends:', 'tries:'])
-      for (const [key, value] of store.entries(prefix)) if (value.expires <= now()) store.delete(key)
+  /** A row that is to be deleted once `expires` has passed. */
+  function keep(key, value) {
+    due = Math.min(due ?? Infinity, value.expires)
+    store.put(key, value)
   }
+
+  /** Deletes what has expired and says when the next row does, or null. */
+  function sweep() {
+    let next = null
+    for (const prefix of ['code:', 'token:', 'sends:', 'tries:', 'tries-ip:'])
+      for (const [key, value] of store.entries(prefix)) {
+        if (value.expires <= now()) store.delete(key)
+        else next = Math.min(next ?? Infinity, value.expires)
+      }
+    return next
+  }
+
+  // A row of counted tries lives until KEY_WINDOW after the last of them; that is how long a full one blocks.
+  const counted = (key) => {
+    const row = store.get(key)
+    return row && row.expires > now() ? row.at : []
+  }
+  const full = (at, max) => at.filter((t) => t > at.at(-1) - KEY_WINDOW).length >= max
+  const count = (key, at) =>
+    keep(key, { at: [...at.filter((t) => t > now() - KEY_WINDOW), now()], expires: now() + KEY_WINDOW })
 
   const teachers = () => store.entries('teacher:').map(([key, value]) => ({ id: key.slice('teacher:'.length), ...value }))
   const byEmail = (email) => teachers().find((t) => t.email === email)
@@ -81,7 +110,7 @@ export function auth(store, now = Date.now) {
 
   function grant(tokenHash, token, role, what) {
     const expires = now() + TOKEN_HOURS * 3_600_000
-    store.put(`token:${tokenHash}`, { ...what, expires })
+    keep(`token:${tokenHash}`, { ...what, expires })
     return { token, expires, role }
   }
 
@@ -140,6 +169,14 @@ export function auth(store, now = Date.now) {
 
   return {
     me,
+    sweep,
+
+    /** The earliest expiry of the rows written since the last call, or null. */
+    due() {
+      const at = due
+      due = null
+      return at
+    },
 
     /** What only an administrator may do; the right is checked here, with the deed. */
     async manage({ action, id, email, ...who }) {
@@ -160,12 +197,11 @@ export function auth(store, now = Date.now) {
       const code = String(below(10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0')
       const hashed = await codeHash(address, code)
       // No await from here: two requests must not both pass the limit.
-      sweep()
       const sends = (store.get(`sends:${id}`)?.at ?? []).filter((t) => t > now() - SEND_WINDOW)
       if (sends.length >= SENDS || !perAddress.hit(ip)) return { error: 'too-many' }
-      store.put(`sends:${id}`, { at: [...sends, now()], expires: now() + SEND_WINDOW })
+      keep(`sends:${id}`, { at: [...sends, now()], expires: now() + SEND_WINDOW })
       if (!admin && !byEmail(address)) return {}
-      store.put(`code:${id}`, { hash: hashed, tries: 0, expires: now() + CODE_MINUTES * 60_000 })
+      keep(`code:${id}`, { hash: hashed, tries: 0, expires: now() + CODE_MINUTES * 60_000 })
       return { code }
     },
 
@@ -183,15 +219,16 @@ export function auth(store, now = Date.now) {
       const typedTeacher = await teacherKeyHash(code)
       const token = newKey()
       const tokenHash = await hash(token)
+      const from = await hash(`ip:${ip}`)
       // No await from here: guesses sent at once must not all pass the limit.
-      sweep()
-      const tries = (store.get(`tries:${id}`)?.at ?? []).filter((t) => t > now() - KEY_WINDOW)
-      if (tries.length >= KEY_TRIES || wrongKeys.blocked(ip)) return { error: 'too-many' }
+      const limits = [[`tries:${id}:${from}`, PAIR_TRIES], [`tries-ip:${from}`, IP_TRIES], [`tries:${id}`, ADDRESS_TRIES]]
+        .map(([key, max]) => ({ key, max, at: counted(key) }))
+      // Refused before anything else is read, and nothing is written: a blocked guesser costs three reads.
+      if (limits.some(({ at, max }) => full(at, max))) return { error: 'too-many' }
       if (secret && listed && typedAdmin === adminMark) return grant(tokenHash, token, 'admin', { email: id, admin: adminMark })
       const teacher = byEmail(address)
       if (teacher && teacher.key === typedTeacher) return signedIn(teacher, tokenHash, token)
-      wrongKeys.hit(ip)
-      store.put(`tries:${id}`, { at: [...tries, now()], expires: now() + KEY_WINDOW })
+      for (const { key, at } of limits) count(key, at)
       return { error: 'bad-code' }
     },
 

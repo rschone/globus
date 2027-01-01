@@ -3,11 +3,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CODE_TRIES, GAME_HOURS, MAX_PLAYERS, MAX_SHAPE, MAX_TEACHERS, TOKEN_HOURS } from '../src/live/protocol.js'
-import { KEY_ALPHABET, KEY_TRIES, SENDS, adminKey, auth, signInMode } from '../server/src/auth.js'
+import { ADDRESS_TRIES, IP_TRIES, KEY_ALPHABET, PAIR_TRIES, SENDS, adminKey, auth, couldSignIn, signInMode } from '../server/src/auth.js'
 import { refusal } from '../server/deploy.mjs'
 import { MAX_STRIKES, createGame, prepareGame } from '../server/src/game.js'
-import { corsHeaders, isLocalHost, readJson } from '../server/src/http.js'
-import { counter } from '../server/src/limits.js'
+import { bearer, corsHeaders, isLocalHost, readJson } from '../server/src/http.js'
+import { WRONG_PINS_A_MINUTE, counter, network } from '../server/src/limits.js'
 import { hash, newKey, newPin } from '../server/src/secret.js'
 
 function memory() {
@@ -198,18 +198,78 @@ test('one address once, whatever its case, also when added twice at the same mom
   assert.equal((await manage('list')).teachers.length, MAX_TEACHERS)
 })
 
-test('wrong keys are limited per address, kept over a restart, and per IP', async () => {
+const minute = 60_000
+const wrong = (a, email, ip, times) =>
+  Array.from({ length: times }).reduce(async (before) => [...(await before), (await byKey(a, email, 'wrong', { ip })).error], [])
+
+test('fifteen wrong keys block an address from one IP, for ten minutes from the last one counted', async () => {
   const { a, store, now, manage } = await school()
   const { key } = await manage('add', { email: 'a@example.com' })
-  for (let n = 0; n < KEY_TRIES; n++) await byKey(a, 'a@example.com', 'wrong', { ip: `n${n}` })
+  await wrong(a, 'a@example.com', '1', PAIR_TRIES - 1)
+  now.pass(9 * minute)
+  assert.deepEqual(await wrong(a, 'a@example.com', '1', 1), ['bad-code'])
+  store.written()
+  // Also the right key, also after a restart, and without a write; trying on does not prolong it.
   const again = auth(store, now)
-  assert.deepEqual(await byKey(again, 'a@example.com', key), { error: 'too-many' })
-  assert.ok((await byKey(again, 'boss@example.com', secret)).token)
-  now.pass(10 * 60_000 + 1)
+  for (let n = 0; n < 9; n++) {
+    assert.deepEqual(await byKey(again, 'a@example.com', key), { error: 'too-many' })
+    now.pass(minute)
+  }
+  assert.deepEqual([store.written(), again.due()], [[], null])
+  assert.ok((await byKey(again, 'a@example.com', key, { ip: '2' })).token)
+  now.pass(minute)
   assert.ok((await byKey(again, 'a@example.com', key)).token)
-  for (let n = 0; n < KEY_TRIES; n++) await byKey(again, `s${n}@example.com`, 'wrong', { ip: '9' })
-  assert.deepEqual(await byKey(again, 'a@example.com', key, { ip: '9' }), { error: 'too-many' })
-  assert.ok((await byKey(again, 'a@example.com', key, { ip: '8' })).token)
+})
+
+test('twenty wrong keys block an IP for every address', async () => {
+  const { a } = await school()
+  for (let n = 0; n < IP_TRIES; n++) await wrong(a, `s${n}@example.com`, '9', 1)
+  assert.deepEqual(await byKey(a, 'boss@example.com', secret, { ip: '9' }), { error: 'too-many' })
+  assert.ok((await byKey(a, 'boss@example.com', secret, { ip: '8' })).token)
+})
+
+test('a stranger cannot lock the administrator with a few tries; fifty from many IPs do', async () => {
+  const { a, now } = await school()
+  await wrong(a, 'boss@example.com', 'x', 30)
+  assert.ok((await byKey(a, 'boss@example.com', secret)).token)
+  for (let n = 0; n < ADDRESS_TRIES - PAIR_TRIES; n += PAIR_TRIES) await wrong(a, 'boss@example.com', `x${n}`, PAIR_TRIES)
+  assert.deepEqual(await byKey(a, 'boss@example.com', secret), { error: 'too-many' })
+  now.pass(10 * minute)
+  assert.ok((await byKey(a, 'boss@example.com', secret)).token)
+})
+
+test('a known and an unknown address are counted alike, three rows for a try and none when blocked', async () => {
+  const { a, store, manage } = await school()
+  await manage('add', { email: 'a@example.com' })
+  for (const [ip, email] of [['1', 'a@example.com'], ['2', 'nobody@example.com']]) {
+    store.written()
+    assert.deepEqual(await wrong(a, email, ip, 1), ['bad-code'])
+    assert.equal(store.written().length, 3)
+    assert.deepEqual(await wrong(a, email, ip, PAIR_TRIES), [...Array(PAIR_TRIES - 1).fill('bad-code'), 'too-many'])
+    assert.equal(store.written().length, 3 * (PAIR_TRIES - 1))
+  }
+})
+
+test('only hashes of IPs are kept, and no longer than the window', async () => {
+  const { a, store, now } = await school()
+  a.sweep()
+  await wrong(a, 'a@example.com', '203.0.113.7', 1)
+  assert.equal(a.due() <= now() + 10 * minute, true)
+  assert.ok(!JSON.stringify([...store.map]).includes('203.0.113'))
+  assert.equal(a.sweep(), now() + 10 * minute)
+  now.pass(10 * minute)
+  assert.ok(a.sweep() > now())
+  assert.deepEqual([...store.map.keys()].filter((k) => k.startsWith('tries')), [])
+})
+
+test('what cannot be right is refused without the lobby', () => {
+  assert.ok(couldSignIn({ email: 'a@example.com', code: 'x' }))
+  for (const body of [{}, { email: 'a@example.com' }, { code: 'x' }, { email: 'a', code: 'x' },
+    { email: 'a@example.com', code: '' }, { email: 'a@example.com', code: 5 }, { email: 'a@example.com', code: 'x'.repeat(1001) }])
+    assert.ok(!couldSignIn(body), JSON.stringify(body).slice(0, 60))
+  const token = newKey()
+  assert.equal(bearer(`Bearer ${token}`), token)
+  for (const header of [null, '', 'Bearer ', 'Bearer nonsense', `Bearer ${token}x`, token]) assert.equal(bearer(header), undefined)
 })
 
 test('the storage of the version before is no obstacle, and its tokens are worth nothing', async () => {
@@ -259,6 +319,26 @@ test('only local hosts, only listed origins, limited bodies', async () => {
   assert.deepEqual(await readJson(post('{"a":1}'), 100), { body: { a: 1 } })
   assert.deepEqual(await readJson(post('nonsense'), 100), { body: {} })
   assert.deepEqual(await readJson(post('x'.repeat(101)), 100), { error: 'too-big' })
+})
+
+test('an IPv6 address counts by its /64, IPv4 as itself', () => {
+  const one = '2001:db8:0:1::/64'
+  for (const ip of ['2001:db8:0:1::', '2001:db8:0:1::5', '2001:0DB8:0000:0001:ffff:ffff:ffff:ffff', '2001:db8::1:0:0:0:9',
+    '2001:db8:0:1:2:3:192.0.2.1', '2001:db8:0:1::7%en0']) assert.equal(network(ip), one, ip)
+  assert.equal(network('2001:db8:0:2::5'), '2001:db8:0:2::/64')
+  assert.equal(network('::1'), '0:0:0:0::/64')
+  for (const ip of ['192.0.2.1', '::ffff:192.0.2.1', '::FFFF:c000:201', '0:0:0:0:0:ffff:192.0.2.1'])
+    assert.equal(network(ip), '192.0.2.1', ip)
+  for (const other of ['local', 'a:b', '1:2:3:4:5:6:7:8:9', 'x::1']) assert.equal(network(other), other)
+})
+
+test('a class of 30 that mistypes the PIN three times each is still let in', () => {
+  assert.equal(WRONG_PINS_A_MINUTE, 100)
+  const c = counter(WRONG_PINS_A_MINUTE, 60_000, clock())
+  for (let n = 0; n < 30 * 3; n++) c.hit('school')
+  assert.equal(c.blocked('school'), false)
+  for (let n = 0; n < 10; n++) c.hit('school')
+  assert.equal(c.blocked('school'), true)
 })
 
 test('PINs and counters', () => {

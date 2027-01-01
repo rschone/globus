@@ -46,6 +46,7 @@ const SOURCES = [
   ['Noční světla', `Black Marble 2016, ${a('https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/', 'NASA Earth Observatory')}.`],
   ['Písmo', `Atkinson Hyperlegible Next, ${a(`${BASE}licences/atkinson-hyperlegible-next.txt`, 'licence SIL OFL 1.1')}.`],
   ['Kreslení glóbu', `${a('https://threejs.org', 'three.js')}, ${a(`${BASE}licences/three.txt`, 'licence MIT')}.`],
+  ['QR kód živé hry', `${a('https://github.com/davidje13/lean-qr', 'lean-qr')} (David Evans), ${a(`${BASE}licences/lean-qr.txt`, 'licence MIT')}.`],
   ['Odkazy a část rekordů', `${a('https://cs.wikipedia.org', 'Wikipedie')}, texty pod licencí ${a('https://creativecommons.org/licenses/by-sa/4.0/deed.cs', 'CC BY-SA 4.0')}.`],
 ]
 

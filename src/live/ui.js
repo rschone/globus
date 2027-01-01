@@ -44,6 +44,8 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
   let status = 'connecting'
   let hosting = false
   let offs = []
+  // Loaded only by a host; without it the lobby still has the address and the PIN in words.
+  let qr = null
 
   /** While somebody signs in, joins or looks after teachers, the screen is for that alone. */
   function cover(on) {
@@ -330,6 +332,10 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
   function open(game, hello, asHost) {
     hosting = asHost
     view = null
+    if (asHost) import('./qr.js').then((made) => {
+      qr = made
+      if (!dead && !play && view?.phase === 'lobby') lobby(game)
+    }, (e) => console.error(e))
     onOpen?.()
     // From here the tab's place leads back after a reload; a `#hra=` or `#uloha=` kept from a link would lead elsewhere.
     if (gameInAddress() !== null || readHash(location)) history.replaceState(null, '', location.pathname + location.search)
@@ -387,8 +393,11 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
     const local = ['localhost', '127.0.0.1'].includes(location.hostname)
     show([
       heading(view.title),
-      h('p', { className: 'live-how' }, 'Otevřete ', h('b', {}, location.host + location.pathname.replace(/\/(index\.html)?$/, '')), ', záložku Úlohy a „Připojit se ke hře“.'),
-      h('p', { className: 'live-pin', 'aria-label': `PIN ${game.split('').join(' ')}` }, `${game.slice(0, 3)} ${game.slice(3)}`),
+      h('div', { className: 'live-way' },
+        qr?.reachable() && qr.qrCode(game),
+        h('div', {},
+          h('p', { className: 'live-how' }, qr?.reachable() && 'Naskenujte kód, nebo otevřete ', !qr?.reachable() && 'Otevřete ', h('b', {}, location.host + location.pathname.replace(/\/(index\.html)?$/, '')), ', záložku Úlohy a „Připojit se ke hře“.'),
+          h('p', { className: 'live-pin', 'aria-label': `PIN ${game.split('').join(' ')}` }, `${game.slice(0, 3)} ${game.slice(3)}`))),
       local && h('p', { className: 'warning' }, 'Telefony se na tuhle adresu nedostanou. Otevřít aplikaci přes adresu počítače v síti.'),
       h('p', { className: 'live-count', role: 'status' }, `Ve hře: ${n}`),
       h('ul', { className: 'live-names', 'aria-label': 'Hráči' }, ...view.players.map((p) => h('li', { className: online.has(p.id) ? '' : 'away' },
