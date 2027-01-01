@@ -1,3 +1,4 @@
+import { h } from '../dom.js'
 import { dot } from '../globe.js'
 import { fold, fromXYZ, toXYZ } from '../geo.js'
 import records, { matchLists } from '../records/index.js'
@@ -5,16 +6,6 @@ import '../records.css'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const RAD = Math.PI / 180
-
-/** Builds an element; strings become text, never markup. */
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag)
-  for (const [k, v] of Object.entries(props))
-    if (k in el && !k.startsWith('aria')) el[k] = v
-    else el.setAttribute(k, v)
-  el.append(...children.filter(Boolean))
-  return el
-}
 
 const amount = (item, unit) =>
   item.value == null ? '' : `${item.approx ? 'asi ' : ''}${item.value.toLocaleString('cs', { maximumFractionDigits: 2 })}${unit ? `${unit.startsWith('° ') ? '' : ' '}${unit}` : ''}`

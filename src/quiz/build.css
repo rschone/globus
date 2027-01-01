@@ -1,0 +1,69 @@
+/* The tab "Úlohy": home, builder, sharing. The running game is styled in play.css. */
+.build { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.build > div:not([class]), .build h3 { min-width: 0; overflow-wrap: anywhere; }
+.build h3:focus { outline: none; }
+.build button { min-height: 2.75rem; border: 0; border-radius: 8px; padding: 7px 12px; background: var(--tint); font-weight: 650; }
+.build button:not(:disabled):hover { background: #d5e2eb; }
+.build button:disabled { opacity: .45; cursor: default; }
+.build button[aria-pressed=true], .build button.main { background: var(--ink); color: #fff; }
+.build button.main:not(:disabled):hover { background: #233b5b; }
+.build button.danger { background: var(--error); color: #fff; }
+.build button.back { justify-self: start; background: none; padding: 0 4px 0 0; }
+.build button.plain { justify-self: start; }
+.build button.wide { width: 100%; }
+.build .chips button { min-height: 2.75rem; }
+.build textarea, .build input[type=text], .build select { width: 100%; border: 2px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; color: inherit; background: #fff; }
+.build textarea { resize: vertical; }
+.build .combo input { width: auto; min-width: 0; }
+.build .search-button, .build .combo button { background: var(--ink); color: #fff; }
+.build .check { min-height: 2.75rem; }
+.build summary { min-height: 2.75rem; display: list-item; align-content: center; font-weight: 700; }
+.build details > div, .build details > button { margin-top: 8px; }
+.build .actions, .build .buttons { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.build .actions .main { flex: 1; }
+
+.sets, .questions, .options { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sets li, .questions li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; background: var(--tint); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
+.sets li small { margin-top: -4px; }
+.build .sets .ready-set button:not(.main) { background: #fff; }
+.picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.sets .fix { color: var(--error); font-weight: 600; }
+.build .sets button:not(.main, .danger), .build .questions button { background: #fff; }
+.build .questions .open { display: grid; gap: 2px; text-align: left; padding: 8px 10px; }
+.questions .open em { color: var(--error); font-size: .85rem; font-style: normal; }
+.questions .tools { display: flex; gap: 6px; align-items: center; }
+.questions .tools button { min-width: 2.75rem; }
+.questions .tools button:last-child { margin-left: auto; }
+.handle { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 8px; background: #fff; font-size: 1.3rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.questions .dragged { position: relative; z-index: 1; box-shadow: 0 8px 24px #14263d4d; pointer-events: none; }
+.questions .drop-before { box-shadow: 0 -5px 0 var(--sun); }
+.questions .drop-after { box-shadow: 0 5px 0 var(--sun); }
+
+.add { display: grid; gap: 8px; }
+.kinds { display: grid; gap: 7px; }
+.build .kinds button { display: grid; gap: 2px; text-align: left; border: 2px solid var(--line); background: #fff; }
+.kinds span { font-weight: 450; font-size: .9rem; color: var(--muted); }
+
+.build .undo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--ink); color: #fff; border-radius: 10px; padding: 8px 8px 8px 14px; overflow-wrap: anywhere; }
+.build .undo button { background: var(--sun); color: var(--ink); }
+.warning { font-size: .92rem; font-weight: 600; background: #fff1cc; border-left: 4px solid var(--sun); padding: 6px 10px; border-radius: 4px; }
+.chosen { font-weight: 700; }
+
+.fill { border: 2px solid var(--line); border-radius: 10px; padding: 0 10px 10px; }
+.fill:not([open]) { padding-bottom: 0; }
+.fill > .chips { margin-top: 8px; }
+.picker { display: grid; gap: 5px; max-height: 15rem; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; }
+.picker b { font-size: .88rem; color: var(--muted); margin-top: 4px; }
+.build .picker button { text-align: left; font-weight: 600; font-size: .92rem; }
+
+.options li { display: grid; gap: 2px; }
+.option { display: flex; gap: 6px; align-items: center; }
+.option input[type=text] { flex: 1; min-width: 0; }
+.option .right { display: grid; place-items: center; width: 2.5rem; height: 2.75rem; flex: none; }
+.option .right input { width: 22px; height: 22px; margin: 0; accent-color: #1c7a3c; }
+.option:has(:checked) input[type=text] { border-color: #1c7a3c; background: #eef8f0; }
+.option button { flex: none; min-width: 2.75rem; }
+.place { margin-left: 2.9rem; font-size: .92rem; }
+.build .place summary { font-weight: 450; color: var(--muted); }
+.place .field { margin-top: 4px; }
+.pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -6,13 +6,15 @@
 
 | # | Plan | Notes |
 |---|---|---|
-| 1 | Tasks a teacher shares by a link | the assignment is encoded in the URL, no login. Treat URL content as untrusted text |
+| 1 | Live game: code, nicknames, pupils' own phones | next. Needs a server; the game state and `view` are ready ([tasks](features/tasks.md#live-game-later)) |
 | 2 | Star rating 1 to 5 with an optional private message | readable only by an admin. Login with roles teacher and admin. Supabase, run locally first |
 | 3 | Classes joined by a class code and a nickname | no personal data of children |
 
 Ideas from the school syllabus, grades 6 to 9, with data, licences and a suggested order (Czech): [napady-z-uciva.md](../napady-z-uciva.md).
 
-Today the app has no backend, no accounts and stores nothing about its users.
+Tasks shared by a link are built and tried locally only ([tasks](features/tasks.md)).
+
+Today the app has no backend and no accounts. Question sets and an unfinished game stay in the user's browser; nothing is sent anywhere.
 
 ## Before the first showing
 

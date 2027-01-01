@@ -14,10 +14,12 @@ import { formatPoint } from './geo.js'
 import lines from './tools/lines.js'
 import place from './tools/place.js'
 import records from './tools/records.js'
+import tasks from './tools/tasks.js'
+import { readHash } from './quiz/codec.js'
 import time from './tools/time.js'
 
 // A new feature is a module with {id, name, mount, enter, exit, click}; adding it here and to icons.js gives it a tab.
-const tools = [lines, place, time, records]
+const tools = [lines, place, time, records, tasks]
 
 const $ = (s) => document.querySelector(s)
 const status = $('#status')
@@ -125,12 +127,20 @@ async function start() {
     status.textContent = 'Mapu se nepodařilo stáhnout. Zkontroluj připojení a zkus to znovu.'
     status.hidden = false
   }
-  const mark = mountMenu($('#map-open'), $('#maps'), (map) => showMap(map).catch((e) => {
+  const choose = (map) => showMap(map).catch((e) => {
     if ($('[name=map]:checked').value !== map.id) return
     // The globe still shows the map before, so the menu has to say so.
     mark(app.map)
     missing(e)
-  }))
+  })
+  const mark = mountMenu($('#map-open'), $('#maps'), choose)
+  /** For tools that need a certain map, as a task does. An unknown id leaves the map as it is. */
+  app.setMap = (id) => {
+    const map = maps.find((m) => m.id === id)
+    if (!map || $('[name=map]:checked').value === id) return Promise.resolve()
+    mark(map)
+    return choose(map)
+  }
 
   $('#tabs').innerHTML = tools.map((t) => `<button type="button" role="tab" id="tab-${t.id}" aria-controls="tool-${t.id}" title="${t.name}" aria-label="${t.name}">${tabs[t.id].icon}<span>${tabs[t.id].short}</span></button>`).join('')
   for (const t of tools) {
@@ -198,7 +208,8 @@ async function start() {
   labels.avoid([$('#legend'), $('#view'), $('#rose'), $('#scale'), $('#mapbar'), $('#turn-hint')])
   drawGrid()
   await showMap(maps[0])
-  if (!app.tool) app.openTool('lines')
+  // A link with a task opens its tab; the tool has already started reading it.
+  if (!app.tool) app.openTool(readHash(location) ? 'tasks' : 'lines')
   mountTurnHint(globe)
   setInterval(() => labels.refreshClocks(), 15000)
   if (import.meta.env.DEV) window.app = app

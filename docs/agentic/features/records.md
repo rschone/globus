@@ -14,7 +14,7 @@
 - `showResults` shows all lists by group, or matches for the typed text.
 - `open(id, count)` shows one list. The place tab calls it before `app.openTool('records')`.
 - Opening a list scrolls it into view with `app.reveal`.
-- `render` rebuilds the detail with the builder `h`, which only creates text nodes, and restores focus by `data-key`.
+- `render` rebuilds the detail with the builder `h` from `src/dom.js`, which only creates text nodes, and restores focus by `data-key`.
 - `draw` puts dots and `rank` labels on the globe. `fit` and `overview` choose a view that holds all shown items.
 - A globe click selects the nearest item within a zoom-dependent distance.
 

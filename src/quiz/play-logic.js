@@ -1,0 +1,114 @@
+// Pure helpers of the play screens. No DOM: Node tests import this.
+import { fromXYZ, normLon, toXYZ } from '../geo.js'
+
+/** Points along the shortest way between two places, as [lat, lon], both ends included. */
+export function greatCircle(a, b, step = 2) {
+  const [u, v] = [toXYZ(a.lat, a.lon), toXYZ(b.lat, b.lon)]
+  const angle = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])))
+  // Opposite places are joined by any half circle: this one goes over the nearer pole.
+  if (angle > Math.PI - 1e-6) {
+    const pole = { lat: a.lat >= 0 ? 90 : -90, lon: a.lon }
+    return [...greatCircle(a, pole, step), ...greatCircle(pole, b, step).slice(1)]
+  }
+  const n = Math.max(1, Math.ceil((angle * 180) / Math.PI / step))
+  return Array.from({ length: n + 1 }, (_, i) => {
+    if (i === 0) return [a.lat, a.lon]
+    if (i === n) return [b.lat, b.lon]
+    const t = i / n
+    const p = [0, 1, 2].map((k) => (u[k] * Math.sin((1 - t) * angle) + v[k] * Math.sin(t * angle)) / Math.sin(angle))
+    const { lat, lon } = fromXYZ(p)
+    return [lat, lon]
+  })
+}
+
+const degrees = (v) => `${v.toLocaleString('cs', { maximumFractionDigits: v < 10 ? 1 : 0 })}°`
+const off = (d, plus, minus) => {
+  const v = Math.abs(d) < 10 ? Math.round(Math.abs(d) * 10) / 10 : Math.round(Math.abs(d))
+  return v < 0.5 ? 'přesně' : `o ${degrees(v)} víc na ${d > 0 ? plus : minus}`
+}
+
+/** How far the tip lies from a bare point, separately in latitude and longitude, in plain words. */
+export function coordError(tip, target) {
+  return {
+    lat: off(tip.lat - target.lat, 'sever', 'jih'),
+    lon: off(normLon(tip.lon - target.lon), 'východ', 'západ'),
+  }
+}
+
+/** How good an answer was, in words that are kind and true. `team` is the short form for a standings row. */
+export function praise(score) {
+  if (score >= 1) return { head: 'Výborně, správně!', team: 'Správně!', tone: 'good', mark: '✓' }
+  if (score >= 0.8) return { head: 'Velmi blízko!', team: 'Velmi blízko.', tone: 'near', mark: '≈' }
+  if (score > 0) return { head: 'Něco už máš, ale kus ještě chybí.', team: 'Zčásti.', tone: 'near', mark: '≈' }
+  return { head: 'Tentokrát to nevyšlo. Teď už to víš.', team: 'Tentokrát ne.', tone: 'miss', mark: '•' }
+}
+
+const shared = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
+
+/**
+ * Where to write each label so that it covers no control, no marked point and no other label.
+ * `items` are { x, y, w, h, on } in stage pixels, the more important first; `on` wants to sit on its point
+ * (a numbered marker). `blocked` are [left, top, right, bottom]. Returns { left, top, lead } for each:
+ * `lead` says that it stands so far off that a line has to tie it to its point.
+ */
+export function placeLabels(items, blocked, W, H) {
+  const taken = items.map((p) => [p.x - 9, p.y - 9, p.x + 9, p.y + 9])
+  const placed = []
+  return items.map((p, i) => {
+    const near = (gap) => {
+      const [sx, sy] = [p.w / 2 + gap, p.h / 2 + gap]
+      return [[sx, 0], [-sx, 0], [0, -sy], [0, sy], [sx, -sy], [-sx, -sy], [sx, sy], [-sx, sy]]
+    }
+    const spots = [...(p.on ? [[0, 0]] : []), ...near(13), ...near(34), ...near(62), ...near(100)]
+    let best = null
+    for (const [k, [dx, dy]] of spots.entries()) {
+      const box = [p.x + dx - p.w / 2, p.y + dy - p.h / 2, p.x + dx + p.w / 2, p.y + dy + p.h / 2]
+      const outside = p.w * p.h - shared(box, [0, 0, W, H])
+      const others = [...blocked, ...placed, ...taken.filter((_, j) => j !== i)]
+      const cost = others.reduce((sum, o) => sum + shared(box, o), 0) + 4 * outside
+      if (!best || cost < best.cost) best = { cost, box, lead: Math.hypot(dx, dy) > Math.max(p.w, p.h) / 2 + 24 || k > (p.on ? 8 : 7) }
+      if (!cost) break
+    }
+    placed.push(best.box)
+    return { left: best.box[0], top: best.box[1], lead: best.lead }
+  })
+}
+
+export const plural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 && Number.isInteger(n) ? few : many)
+export const pointsText = (n) => `${n.toLocaleString('cs')} ${plural(Math.abs(n), 'bod', 'body', 'bodů')}`
+// A sign of an angle stands right at its number; "°C" is a unit like any other.
+export const amountText = (value, unit) =>
+  `${value.toLocaleString('cs', { maximumFractionDigits: 3 })}${unit ? `${unit === '°' || unit.startsWith('° ') ? '' : ' '}${unit}` : ''}`
+/** Closes a sentence, unless an abbreviation such as "v. d." has already done it. */
+export const sentence = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`)
+
+/** Whole seconds left of a question, never below zero. */
+export const secondsLeft = (seconds, startedAt, now) => Math.max(0, Math.ceil(seconds - (now - startedAt) / 1000))
+
+const KEY = 'globus-play'
+
+/**
+ * The unfinished run of this set in this mode, or null. Questions come from `set`, never from storage, which only
+ * says which of them are being played. `storage()` returns localStorage, or anything like it, and may throw.
+ */
+export function loadRun(storage, set, mode) {
+  try {
+    const run = JSON.parse(storage().getItem(KEY))
+    if (run?.set !== JSON.stringify(set) || run.mode !== mode || !['question', 'reveal'].includes(run.state?.phase)) return null
+    const questions = run.state.set.questions.map(({ id }) => set.questions.find((q) => q.id === id))
+    if (!questions.every(Boolean) || !questions[run.state.index]) return null
+    return { ...run, state: { ...run.state, set: { ...set, questions } } }
+  } catch {
+    return null
+  }
+}
+export function saveRun(storage, set, mode, state, extra = {}) {
+  try {
+    storage().setItem(KEY, JSON.stringify({ ...extra, set: JSON.stringify(set), mode, state }))
+  } catch { /* blocked or full: the run is then not kept */ }
+}
+export function forgetRun(storage) {
+  try {
+    storage().removeItem(KEY)
+  } catch { /* nothing was kept */ }
+}

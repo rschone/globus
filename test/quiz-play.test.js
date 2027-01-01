@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { coordError, forgetRun, greatCircle, loadRun, placeLabels, plural, praise, pointsText, amountText, sentence, saveRun, secondsLeft } from '../src/quiz/play-logic.js'
+
+test('the way between two places starts and ends at them and stays short across the date line', () => {
+  const way = greatCircle({ lat: 0, lon: 170 }, { lat: 0, lon: -170 })
+  assert.deepEqual([way[0], way.at(-1)], [[0, 170], [0, -170]])
+  assert.ok(way.every(([, lon]) => Math.abs(lon) >= 170 - 1e-9))
+})
+
+test('opposite places and the same place still give finite points', () => {
+  for (const b of [{ lat: -50, lon: -166 }, { lat: 50, lon: 14 }])
+    assert.ok(greatCircle({ lat: 50, lon: 14 }, b).flat().every(Number.isFinite))
+})
+
+test('the error of a bare point is said in directions', () => {
+  assert.deepEqual(coordError({ lat: 47, lon: 19.5 }, { lat: 50, lon: 14 }), { lat: 'o 3° víc na jih', lon: 'o 5,5° víc na východ' })
+  assert.deepEqual(coordError({ lat: 10.2, lon: -179 }, { lat: 10, lon: 179 }), { lat: 'přesně', lon: 'o 2° víc na východ' })
+})
+
+test('Czech counts and the clock', () => {
+  assert.deepEqual([1, 3, 5, 0].map((n) => plural(n, 'bod', 'body', 'bodů')), ['bod', 'body', 'bodů', 'bodů'])
+  assert.equal(pointsText(1), '1 bod')
+  assert.equal(secondsLeft(30, 1000, 11500), 20)
+  assert.equal(secondsLeft(30, 1000, 99000), 0)
+})
+
+test('an unfinished run comes back only for the same set and mode, with the questions of the set', () => {
+  const data = new Map()
+  const storage = () => ({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) })
+  const set = { title: 'a', questions: [{ id: 'x', text: 'first' }, { id: 'y', text: 'second' }] }
+  saveRun(storage, set, 'solo', { phase: 'question', index: 0, set: { questions: [{ id: 'y', text: 'changed in storage' }] } })
+  assert.equal(loadRun(storage, set, 'solo').state.set.questions[0].text, 'second')
+  assert.equal(loadRun(storage, set, 'teams'), null)
+  assert.equal(loadRun(storage, { ...set, title: 'b' }, 'solo'), null)
+  forgetRun(storage)
+  assert.equal(loadRun(storage, set, 'solo'), null)
+})
+
+test('blocked storage is not an error', () => {
+  const storage = () => { throw new Error('blocked') }
+  saveRun(storage, {}, 'solo', {})
+  forgetRun(storage)
+  assert.equal(loadRun(storage, {}, 'solo'), null)
+})
+
+test('praise never calls a poor answer close', () => {
+  assert.deepEqual([1, 0.9, 0.3, 0].map((s) => praise(s).tone), ['good', 'near', 'near', 'miss'])
+  assert.equal(praise(0.3).head, 'Něco už máš, ale kus ještě chybí.')
+})
+
+test('labels keep off each other, the controls and the edges', () => {
+  const items = [{ x: 100, y: 100, w: 80, h: 20 }, { x: 110, y: 105, w: 80, h: 20 }, { x: 290, y: 100, w: 80, h: 20 }]
+  const blocked = [[0, 0, 300, 60]]
+  const boxes = placeLabels(items, blocked, 300, 300).map((p, i) => [p.left, p.top, p.left + items[i].w, p.top + items[i].h])
+  const apart = (a, b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1]
+  for (const [i, a] of boxes.entries()) {
+    assert.ok(a[0] >= 0 && a[2] <= 300 && a[1] >= 0 && a[3] <= 300)
+    assert.ok([...blocked, ...boxes.slice(i + 1)].every((b) => apart(a, b)))
+  }
+})
+
+test('an angle has no space, a temperature does, and no sentence ends with two stops', () => {
+  assert.deepEqual([amountText(23, '°'), amountText(23, '°C'), amountText(5, 'km')], ['23°', '23 °C', '5 km'])
+  assert.equal(sentence('Správně je: 30° s. š., 31° v. d.'), 'Správně je: 30° s. š., 31° v. d.')
+  assert.equal(sentence('Správně je: 23°'), 'Správně je: 23°.')
+})

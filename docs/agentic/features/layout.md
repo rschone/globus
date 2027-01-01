@@ -10,6 +10,8 @@ A side panel (heading, text size, map button, checkboxes, tabs) and the globe st
 
 Equal columns in one row, an icon above a short label, both from `src/icons.js`. The full name is the `title` and `aria-label`, so the short label has to be part of it.
 
+The running game of [tasks](tasks.md) hides the tabs and the other controls of the panel.
+
 ## Name switches
 
 The button next to "Názvy" opens a popover placed like the map menu (`src/popover.js`, `src/names.js`, [labels](labels.md)). It closes on a tap outside or Escape.

@@ -19,11 +19,13 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | [features/find-place.md](features/find-place.md) | search, coordinates, the card, Wikipedia links |
 | [features/time-difference.md](features/time-difference.md) | time difference of two places, explained step by step |
 | [features/records.md](features/records.md) | record lists and quiz mode |
+| [features/tasks.md](features/tasks.md) | question sets: building, playing, links |
 | [features/layout.md](features/layout.md) | layout, small screens, projector, accessibility |
 | [features/about.md](features/about.md) | "O aplikaci" dialog: authors, sources, licences |
 | [howto/add-a-map.md](howto/add-a-map.md) | new map |
 | [howto/add-a-tool.md](howto/add-a-tool.md) | new tab |
 | [howto/add-a-record-list.md](howto/add-a-record-list.md) | new ranking |
+| [howto/add-a-question-type.md](howto/add-a-question-type.md) | new kind of question |
 | [howto/add-places.md](howto/add-places.md) | new searchable places and their Wikipedia links |
 | [howto/rebuild-data.md](howto/rebuild-data.md) | sources and build scripts |
 | [howto/publish.md](howto/publish.md) | GitHub Pages |
@@ -49,5 +51,6 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | search, coordinate input, place card | [find a place](features/find-place.md) | `src/tools/place.js`, `src/combo.js`, `src/geo.js` |
 | time difference, clock changes, exceptions | [time difference](features/time-difference.md) | `src/timediff.js`, `src/tools/time.js`, `src/data.js` |
 | rankings, quiz | [records](features/records.md) | `src/tools/records.js`, `src/records/index.js` |
+| tasks: sets, builder, game, links | [tasks](features/tasks.md) | `src/tools/tasks.js`, `src/quiz/`, `src/dom.js` |
 | authors, attribution, licences | [about](features/about.md) | `src/about.js` |
 | page layout, styles | [layout](features/layout.md) | `src/style.css`, `src/records.css`, `index.html` |

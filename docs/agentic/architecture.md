@@ -15,6 +15,8 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/detail.js` | `Detail`: sharp patch over the visible part ([globe and zoom](features/globe-and-zoom.md)) |
 | `src/device.js` | `compact` (phone or tablet), which sizes the whole-Earth canvas and the grid cache. Node tests import it |
 | `src/labels.js` | `Labels`: HTML names over the canvas ([labels](features/labels.md)) |
+| `src/dom.js` | `h`, the element builder that never makes markup from strings |
+| `src/quiz/` | question sets: model, link codec, game state, builder and game screens ([tasks](features/tasks.md)) |
 | `src/about.js` | "O aplikaci" dialog ([about](features/about.md)) |
 | `src/maps.js` | list of maps and `groups`, the themes of the map menu |
 | `src/menu.js` | `mountMenu`: the map button and its popover ([layout](features/layout.md)) |
@@ -28,7 +30,7 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/places/` | the bulk of the names: settlements, land, water |
 | `src/filter.js` | name categories, detail steps, zoom limits ([labels](features/labels.md)). No DOM |
 | `src/names.js`, `src/popover.js` | the panel of name switches; popover placement shared with the map menu |
-| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/time.js`, `src/tools/records.js` | the four tabs |
+| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/time.js`, `src/tools/records.js`, `src/tools/tasks.js` | the five tabs |
 | `src/rose.js` | compass rose on the stage and its checkbox ([layout](features/layout.md)) |
 | `src/combo.js` | search by name and the suggestion list, shared by tabs |
 | `src/timediff.js` | time difference calculation, no DOM |
@@ -41,7 +43,7 @@ A static page with no backend. All data is files under `public/`, fetched by the
 1. Create `Globe` and `Labels`, then `await loadData()`.
 2. Build the `app` object, the map menu and the tabs. Every tool's `mount` runs once here.
 3. Add the axis, pole labels and grid overlays. Wire globe events and controls.
-4. `await showMap(maps[0])`, then open the meridians and parallels tab if no tab is open yet.
+4. `await showMap(maps[0])`, then open a tab if none is open yet: tasks when the address carries a set, otherwise meridians and parallels.
 5. In dev mode only, set `window.app`.
 
 An error at start lands in `fail`. A map that fails to load shows its own message and the menu goes back to the map still on the globe. Both use the status line.
@@ -54,9 +56,22 @@ An error at start lands in `fail`. A map that fails to load shows its own messag
 | `place` | last chosen point `{lat, lon, name?, kind?}`, set by the place tab |
 | `tool` | the open tool |
 | `map` | the shown map |
+| `setMap(id)` | shows another map as the menu would; an unknown id changes nothing |
 | `redraw()` | paints the shown map again after its own control changed what `draw` paints: `load`, `globe.setMap`, fresh labels. The legend and `mount` stay |
 | `reveal(el)` | scrolls the panel, not the page, to show `el`; focus stays ([layout](features/layout.md#showing-answers)) |
 | `openTool(id)` | calls `exit` on the old tool, `enter` on the new one, updates tabs |
+
+## Stored in the browser
+
+| `localStorage` key | Content |
+|---|---|
+| `globus-text` | text size |
+| `globus-turned` | the first-visit hint is done |
+| `globus-names` | name switches ([labels](features/labels.md)) |
+| `globus-sets`, `globus-sets-damaged` | own question sets ([tasks](features/tasks.md)) |
+| `globus-play` | the unfinished game |
+
+Nothing is sent anywhere. Every access is inside `try`.
 
 ## Coordinates
 
@@ -131,7 +146,7 @@ Only currents and plate motion are map overlays. Other map content is painted by
 | A map's picture is opaque: `image` with tiles, or `draw` covering the whole canvas | the patch shows black areas |
 | `unmount` removes everything `mount` added | leftovers stay on the next map |
 | `exit` of a tool clears its overlay and pin | another tab draws over them |
-| Strings from input or URLs never reach `innerHTML` | script injection, once tasks are shared by link |
+| Strings from input or URLs never reach `innerHTML` | script injection through a shared set |
 | Fetch with `import.meta.env.BASE_URL` | files are missing on GitHub Pages |
 
 ## Tests
