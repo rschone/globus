@@ -1,4 +1,5 @@
 import './grids.css'
+import { compact } from '../device.js'
 import { borders, colorRow, kinds, pathOf, water } from '../paint.js'
 
 const SEA = '#dbe9f2'
@@ -36,7 +37,7 @@ async function picture(name, scale) {
   ctx.putImageData(px, 0, 0)
   pictures.set(name, canvas)
   // One is tens of megabytes of memory, so only the last few stay.
-  for (const key of pictures.keys()) { if (pictures.size <= 3) break; pictures.delete(key) }
+  for (const key of pictures.keys()) { if (pictures.size <= (compact() ? 2 : 3)) break; pictures.delete(key) }
 }
 
 function paint(ctx, W, H, data, name) {

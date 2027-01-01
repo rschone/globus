@@ -10,9 +10,12 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { outline, triangulate } from './areas.js'
 import { Detail } from './detail.js'
+import { baseWidth, compact } from './device.js'
 import { EARTH_RADIUS, fromXYZ, normLon, toXYZ } from './geo.js'
 
 const FOV = 38
+/** The bare sphere, before a map is on it. */
+const BARE = '#9fd0ec'
 /** The closest the camera gets: about 320 km up, where Czechia is wider than the view. */
 const MIN = 1.05
 const TAN = Math.tan((FOV * Math.PI) / 360)
@@ -35,7 +38,7 @@ export class Globe {
 
     this.scene = new Scene()
     this.camera = new PerspectiveCamera(FOV, 1, 0.01, 20)
-    this.sphere = new Mesh(new SphereGeometry(1, 256, 128), new MeshBasicMaterial({ color: '#9fd0ec' }))
+    this.sphere = new Mesh(new SphereGeometry(1, 256, 128), new MeshBasicMaterial({ color: BARE }))
     this.sphere.renderOrder = -2
     this.scene.add(this.sphere)
     this.overlays = new Map()
@@ -45,7 +48,10 @@ export class Globe {
     // Zooming is our own: it works on the height above ground, not the distance from the centre.
     Object.assign(this.controls, { enablePan: false, enableZoom: false, enableDamping: true, dampingFactor: 0.12, minDistance: MIN })
     this.controls.addEventListener('start', () => { this.flight = this.zooming = null })
+    this.baseWidth = baseWidth(this.renderer.capabilities.maxTextureSize, compact())
     this.detail = new Detail(this)
+    // Registered after the renderer's own listener, which has to set up the new context first.
+    this.canvas.addEventListener('webglcontextrestored', () => this.restore())
 
     this.home = 4
     this.lookAt(25, 15, 4)
@@ -245,12 +251,36 @@ export class Globe {
     })
   }
 
+  /** Textures do not outlive a lost context and their canvases are already freed, so both are drawn again. */
+  restore() {
+    this.detail.drop()
+    const m = this.sphere.material
+    m.map?.dispose()
+    m.map = null
+    m.color.set(BARE)
+    m.needsUpdate = true
+    this.dirty = true
+    // A map still being drawn is the one asked for, and wins over the one shown.
+    const again = this.asked ?? this.shown
+    if (again) this.setMap(...again).catch((e) => console.error(e))
+  }
+
   async setMap(map, data) {
+    this.asked = [map, data]
+    try {
+      await this.paint(map, data)
+    } catch (e) {
+      if (this.asked?.[0] === map) this.asked = null
+      throw e
+    }
+  }
+
+  async paint(map, data) {
     const token = (this.mapToken = Symbol())
     // The sharp patch of the new map is drawn first, so both appear in the same frame.
     const patch = await this.detail.prepare(map, data).catch((e) => console.error(e))
     if (token !== this.mapToken) return
-    const W = Math.min(8192, this.renderer.capabilities.maxTextureSize)
+    const W = this.baseWidth
     const canvas = Object.assign(document.createElement('canvas'), { width: W, height: W / 2 })
     const ctx = canvas.getContext('2d')
     if (map.image) {
@@ -272,6 +302,8 @@ export class Globe {
     this.renderer.initTexture(tex)
     canvas.width = canvas.height = 0
     this.detail.use(map, data, patch)
+    this.shown = [map, data]
+    this.asked = null
     this.dirty = true
   }
 

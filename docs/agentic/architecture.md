@@ -13,6 +13,7 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/globe.js` | `Globe`: scene, camera, controls, overlays; drawing helpers `line`, `parallel`, `meridian`, `dot`, `arrowHead`, `axis`, `areaFill` |
 | `src/areas.js` | shapes of named areas and their geometry ([areas](features/areas.md)). No DOM |
 | `src/detail.js` | `Detail`: sharp patch over the visible part ([globe and zoom](features/globe-and-zoom.md)) |
+| `src/device.js` | `compact` (phone or tablet), which sizes the whole-Earth canvas and the grid cache. Node tests import it |
 | `src/labels.js` | `Labels`: HTML names over the canvas ([labels](features/labels.md)) |
 | `src/about.js` | "O aplikaci" dialog ([about](features/about.md)) |
 | `src/maps.js` | list of maps and `groups`, the themes of the map menu |

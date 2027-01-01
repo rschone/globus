@@ -32,7 +32,7 @@ The scale bar is in `src/main.js`: a round length in km for the middle of the vi
 A second mesh over the visible part of the globe, with the current map drawn again at screen resolution.
 
 1. `Detail.moved` runs after every render and waits until the camera is still.
-2. `plan(visibleWindow(camera), ...)` picks the lon/lat window and canvas size. It returns nothing when the base texture is sharp enough. A `coarse` map gets a patch sooner.
+2. `plan(visibleWindow(camera), ...)` picks the lon/lat window and canvas size. It returns nothing when the base texture (`globe.baseWidth`, see [maps](maps.md)) is sharp enough. A `coarse` map gets a patch sooner. With a base under 8192 px the patch starts only past about 1.7 times its resolution, so that the whole Earth needs none.
 3. `covers` keeps the old patch if it still fits.
 4. `draw` loads what it needs: tiles from `public/tiles/` for maps with `image` (`pickLevels`, `tilesIn`), and at higher resolution the finer shapes from `public/data/detail/`.
 5. It calls `map.draw` on a virtual world-sized canvas shifted to the window, with data cut down by `cull`. `damped` makes lines and dashes grow slower than the map. `data.deeper` lets `water` in `src/paint.js` add smaller rivers.

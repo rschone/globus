@@ -12,7 +12,7 @@ Pick one map from the menu that the map button in the side panel opens, sorted b
 
 A control that changes what `draw` paints calls `app.redraw()`. Contract: [architecture](../architecture.md#module-contracts).
 
-`Globe.setMap` draws `image` and then `draw` into a canvas that becomes the sphere texture. It draws the [detail patch](globe-and-zoom.md) first, so both appear together.
+`Globe.setMap` draws `image` and then `draw` into a canvas that becomes the sphere texture. The canvas is 8192 px wide, and 4096 on phones and tablets (`src/device.js`): older iOS draws nothing, with no error, on a canvas over 16 777 216 px, and every iPad browser is WebKit. The canvas is freed right after the upload, so when the WebGL context is lost and restored, `Globe.restore` draws the requested or shown map and its detail patch again; lines and overlays come back from their geometry. A `draw` must therefore work when called again later. It draws the [detail patch](globe-and-zoom.md) first, so both appear together.
 
 ## The maps
 

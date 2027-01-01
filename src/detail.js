@@ -6,7 +6,7 @@ import { standardOffset } from './data.js'
 import { bbox, fromXYZ, normLon } from './geo.js'
 
 const RAD = Math.PI / 180
-/** Pixels per degree of the 8192 px base texture. */
+/** Pixels per degree of an 8192 px base texture, which line widths are stated for. */
 export const BASE_PPD = 8192 / 360
 /** From this resolution the 10m shapes replace the 50m ones. */
 const FINE_PPD = 45
@@ -206,7 +206,10 @@ export class Detail {
     const long = Math.max(stage.clientWidth, stage.clientHeight) * dpr
     const cap = Math.min(renderer.capabilities.maxTextureSize, 4096, Math.max(2048, Math.ceil(long * 1.4)))
     // Satellite pictures are coarser than the drawn maps, so their tiles pay off sooner.
-    return plan(visibleWindow(camera), screenPpd, cap, map.coarse ? BASE_PPD / 1.5 : BASE_PPD)
+    const { baseWidth } = this.globe
+    // A smaller base texture has to stay enough for the whole Earth, or a patch would take memory all the time.
+    const base = baseWidth < 8192 ? (baseWidth / 360) * 1.3 : BASE_PPD / (map.coarse ? 1.5 : 1)
+    return plan(visibleWindow(camera), screenPpd, cap, base)
   }
 
   async update() {
@@ -230,6 +233,13 @@ export class Detail {
     this.token++
     this.show(mesh ?? null)
     this.schedule()
+  }
+
+  /** Forgets the patch, so the next rendered frame draws a new one. */
+  drop() {
+    this.token++
+    this.view = ''
+    this.show(null)
   }
 
   show(mesh) {
