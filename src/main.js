@@ -6,15 +6,15 @@ import { Globe, axis, line, meridian, parallel } from './globe.js'
 import { Labels } from './labels.js'
 import { maps } from './maps.js'
 import { mountMenu } from './menu.js'
+import { mountRose } from './rose.js'
 import { formatPoint } from './geo.js'
-import directions from './tools/directions.js'
 import lines from './tools/lines.js'
 import place from './tools/place.js'
 import records from './tools/records.js'
 import time from './tools/time.js'
 
 // A new feature is a module with {id, name, mount, enter, exit, click}; adding it here gives it a tab.
-const tools = [directions, lines, place, time, records]
+const tools = [lines, place, time, records]
 
 const $ = (s) => document.querySelector(s)
 const status = $('#status')
@@ -119,6 +119,7 @@ async function start() {
        ...Array.from({ length: 12 }, (_, i) => i * 30 - 150).flatMap((l) => line(meridian(l), '#14263d', l ? 1 : 2, { casing: false, opacity: l ? 0.35 : 0.7 }))]
     : [])
   $('#grid').onchange = drawGrid
+  mountRose($('#rose'), $('#rose-on'))
   $('#names').onchange = (e) => { labels.visible = e.target.checked; globe.dirty = true }
   $('#in').onclick = () => globe.zoomBy(0.65)
   $('#out').onclick = () => globe.zoomBy(1.5)
@@ -130,10 +131,10 @@ async function start() {
     labels.remeasure()
   }).observe($('#stage'))
 
-  labels.avoid([$('#legend'), $('#view'), $('#scale')])
+  labels.avoid([$('#legend'), $('#view'), $('#rose'), $('#scale')])
   drawGrid()
   await showMap(maps[0])
-  if (!app.tool) app.openTool('directions')
+  if (!app.tool) app.openTool('lines')
   setInterval(() => labels.refreshClocks(), 15000)
   if (import.meta.env.DEV) window.app = app
 }

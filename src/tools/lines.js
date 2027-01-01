@@ -20,8 +20,8 @@ const NAMED = {
   ],
 }
 const TEXT = {
-  lat: { title: 'rovnoběžka', max: 90, plus: ['1', 's. š. (sever)'], minus: ['-1', 'j. š. (jih)'], about: 'Rovnoběžky jsou kružnice rovnoběžné s rovníkem. Určují <b>zeměpisnou šířku</b>: jak daleko na sever nebo na jih od rovníku jsi.' },
-  lon: { title: 'poledník', max: 180, plus: ['1', 'v. d. (východ)'], minus: ['-1', 'z. d. (západ)'], about: 'Poledníky jsou půlkružnice od pólu k pólu. Určují <b>zeměpisnou délku</b>: jak daleko na východ nebo na západ od nultého poledníku jsi.' },
+  lat: { title: 'rovnoběžka', max: 90, plus: ['1', 's. š. (sever)'], minus: ['-1', 'j. š. (jih)'], about: 'Rovnoběžky jsou kružnice rovnoběžné s rovníkem, vedou od západu na východ. Určují <b>zeměpisnou šířku</b>: jak daleko na sever nebo na jih od rovníku jsi.' },
+  lon: { title: 'poledník', max: 180, plus: ['1', 'v. d. (východ)'], minus: ['-1', 'z. d. (západ)'], about: 'Poledníky jsou půlkružnice od pólu k pólu, vedou od severu na jih. Určují <b>zeměpisnou délku</b>: jak daleko na východ nebo na západ od nultého poledníku jsi.' },
 }
 
 export default {

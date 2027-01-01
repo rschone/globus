@@ -51,6 +51,8 @@ const html = () => `
   <h2 id="about-title">O aplikaci</h2>
   <p>Glóbus pomáhá dětem základních škol objevovat Zemi: světové strany, poledníky a rovnoběžky, mapy i rekordy. Hodí se na hodinu zeměpisu s projektorem i na procvičování doma.</p>
   ${AUTHORS.length ? `<h3>Autoři</h3><ul>${AUTHORS.map((n) => `<li>${escape(n)}</li>`).join('')}</ul>` : ''}
+  <h3>Nápady a návrhy</h3>
+  <p>Budeme rádi za každý nápad nebo návrh na zlepšení. Napsat nám ho můžete na ${a('https://github.com/rschone/globus/issues', 'stránce s návrhy')} (je potřeba účet na GitHubu). Tam najdete i ${a('https://github.com/rschone/globus', 'celý projekt glóbu')}.</p>
   <h3>Zdroje map a dat</h3>
   <dl>${SOURCES.map(([use, source]) => `<dt>${use}</dt><dd>${source}</dd>`).join('')}</dl>
   <h3>Šipky na mapě desek</h3>

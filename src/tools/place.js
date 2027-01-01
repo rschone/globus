@@ -1,5 +1,5 @@
 import { dot, line, meridian, parallel } from '../globe.js'
-import { antipode, belt, formatLat, formatLon, formatPoint, km, kmFromEquator, parseCoords } from '../geo.js'
+import { POLAR, TROPIC, antipode, belt, formatLat, formatLon, formatPoint, km, kmFromEquator, parallelKm, parseCoords } from '../geo.js'
 import { clock, formatOffset, offsetAt } from '../data.js'
 import { Combo, placeIndex, searchPlaces } from '../combo.js'
 import { KIND } from '../places.js'
@@ -33,7 +33,6 @@ export default {
     })
     q('form').onsubmit = (e) => { e.preventDefault(); this.submit() }
     this.card.onclick = (e) => {
-      if (e.target.dataset?.go === 'directions') app.openTool('directions')
       if (e.target.dataset?.go === 'antipode') this.select({ ...antipode(app.place.lat, app.place.lon) }, 0.8)
     }
   },
@@ -86,6 +85,18 @@ export default {
     if (altitude) globe.flyTo(Math.max(-80, Math.min(80, view.lat)), view.lon, altitude)
     this.describe(p, pole, data)
   },
+  /** Where the cardinal directions lead from here. */
+  ways(lat) {
+    const quarter = kmFromEquator(90)
+    const from = Math.sign(lat) * kmFromEquator(lat)
+    const south = lat > 0 ? 'od jihu' : 'od severu'
+    const sun = Math.abs(lat) > POLAR ? `${south}, za polární noci ale vůbec nevyjde` : Math.abs(lat) > TROPIC ? `vždy ${south}` : 'část roku od severu, část roku od jihu'
+    return `<details class="ways" ${this.open ? 'open' : ''}><summary>Kam dojdeš odsud</summary><dl>
+      <dt>Pořád na sever</dt><dd>za ${km(quarter - from)} na severní pól</dd>
+      <dt>Pořád na jih</dt><dd>za ${km(quarter + from)} na jižní pól</dd>
+      <dt>Pořád na východ nebo na západ</dt><dd>po ${km(parallelKm(lat))} jsi zpátky</dd>
+      <dt>Slunce v poledne svítí</dt><dd>${sun}</dd></dl></details>`
+  },
   describe(p, pole, data) {
     const { lat, lon } = p
     const rows = []
@@ -109,12 +120,14 @@ export default {
     if (!['continent', 'ocean'].includes(p.kind)) add('Polokoule', hemi.join(' a '))
     const anti = antipode(lat, lon)
     const title = wiki[`${p.kind}:${p.name}`]
+    this.open = this.card.querySelector('.ways')?.open ?? this.open
     this.card.hidden = false
-    this.card.innerHTML = `<h3>${p.name ?? formatPoint(p)}${p.kind ? ` <small>${p.note || KIND[p.kind]}</small>` : ''}</h3>
-      ${title ? `<p class="wiki"><a href="https://cs.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}" target="_blank" rel="noopener">${title} na Wikipedii</a></p>` : ''}
+    this.card.innerHTML = `<div class="title"><h3>${p.name ?? formatPoint(p)}${p.kind ? ` <small>${p.note || KIND[p.kind]}</small>` : ''}</h3>${title
+      ? `<a href="https://cs.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}" target="_blank" rel="noopener" aria-label="wiki: ${title} na Wikipedii">wiki</a>` : ''}</div>
       <p class="coord" style="--c:${LAT}"><b>${formatLat(lat)}</b> ${Math.abs(lat) < 0.01 ? 'Leží přímo na rovníku.' : `${km(kmFromEquator(lat))} na ${lat > 0 ? 'sever' : 'jih'} od rovníku`}</p>
-      ${pole ? '<p>Na pólu se sbíhají všechny poledníky, proto tu zeměpisná délka nemá smysl.</p>' : `<p class="coord" style="--c:${LON}"><b>${formatLon(lon)}</b> ${Math.abs(lon) < 0.01 ? 'Leží přímo na nultém poledníku.' : Math.abs(lon) === 180 ? 'Přesně naproti nultému poledníku.' : `na ${lon > 0 ? 'východ' : 'západ'} od nultého poledníku`}</p>`}
+      ${pole ? '<p>Na pólu se sbíhají všechny poledníky, proto tu zeměpisná délka nemá smysl. Ať odsud vykročíš kamkoli, jdeš vždy na ' + (lat > 0 ? 'jih' : 'sever') + '.</p>' : `<p class="coord" style="--c:${LON}"><b>${formatLon(lon)}</b> ${Math.abs(lon) < 0.01 ? 'Leží přímo na nultém poledníku.' : Math.abs(lon) === 180 ? 'Přesně naproti nultému poledníku.' : `na ${lon > 0 ? 'východ' : 'západ'} od nultého poledníku`}</p>`}
       <dl>${rows.join('')}<dt>Na opačné straně Země</dt><dd>${data.country(anti.lat, anti.lon)?.name ?? 'moře'}</dd></dl>
-      <div class="chips"><button type="button" data-go="directions">Světové strany odsud</button><button type="button" data-go="antipode">Přeletět na opačnou stranu</button></div>`
+      ${pole || ['continent', 'ocean'].includes(p.kind) ? '' : this.ways(lat)}
+      <div class="chips"><button type="button" data-go="antipode">Přeletět na opačnou stranu</button></div>`
   },
 }

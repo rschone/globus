@@ -1,10 +1,10 @@
 # Layout and responsiveness
 
-[Index](../README.md). Files: `index.html`, `src/style.css`, `src/records.css`, `src/tools/time.css`, `src/menu.js`, `src/layers/grids.css`, `src/layers/water.css`, `src/layers/plates.css`.
+[Index](../README.md). Files: `index.html`, `src/style.css`, `src/records.css`, `src/tools/time.css`, `src/menu.js`, `src/rose.js`, `src/layers/grids.css`, `src/layers/water.css`, `src/layers/plates.css`.
 
 ## What the user sees
 
-A side panel (map button, checkboxes, tabs) and the globe stage with view buttons, status line, scale bar, coordinate readout and a collapsible legend.
+A side panel (map button, checkboxes, tabs) and the globe stage with view buttons, a compass rose, status line, scale bar, coordinate readout and a collapsible legend.
 
 ## Map menu (`src/menu.js`)
 
@@ -12,13 +12,17 @@ A side panel (map button, checkboxes, tabs) and the globe stage with view button
 - The popover is placed at the button, kept inside the window, and closes on a window resize. Browsers without popovers get the same menu through the `hidden` attribute (`src/menu.js`).
 - Arrow keys try maps one after another with the menu open; a click or Enter chooses and closes.
 
+## Compass rose (`src/rose.js`)
+
+A fixed picture under the view buttons (top left corner, without the in-between letters, on a narrow portrait screen), hidden by the "Růžice" checkbox. It is true for the middle of the view: `Globe.lookAt` never rolls the camera, so north is up there. Map labels avoid it. If the camera ever rolls, the rose has to turn with it.
+
 ## How it adapts
 
 | Condition | Effect | Where |
 |---|---|---|
 | any size | base font grows with the window, for projectors | `:root` in `src/style.css` |
 | narrower window | narrower panel | media query |
-| narrow portrait | globe on top, panel below, readout hidden, legend full width | media query |
+| narrow portrait | globe on top, panel below, readout hidden, legend full width, small compass rose top left | media query |
 | small stage | legend starts collapsed | `ResizeObserver` in `src/main.js` |
 | wide stage | globe shifts left, away from the legend | `Globe.resize` |
 | globe size | fits the narrower side of the stage | `Globe.resize` |
@@ -31,7 +35,7 @@ Keyboard control of the globe and tabs, a combobox pattern for search suggestion
 
 - `[hidden]` is forced with `!important`; hide elements with `hidden`.
 - The stage gets class `dark` for dark maps. New overlays on the stage need a dark variant.
-- Tabs wrap to a second row when they do not fit; five already do at common widths.
+- Tabs wrap to a second row when they do not fit; check after adding one.
 - Colours are CSS variables in `:root`; canvas and 3D colours are literals in the modules.
 
 ## Tests

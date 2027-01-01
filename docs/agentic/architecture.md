@@ -22,7 +22,8 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/data.js` | loading and queries: `loadData`, `makeData`, time zone helpers |
 | `src/geo.js` | pure geography: conversions, formatting, coordinate parsing, point in polygon. No DOM |
 | `src/places.js` | named places |
-| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/directions.js`, `src/tools/time.js`, `src/tools/records.js` | the five tabs |
+| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/time.js`, `src/tools/records.js` | the four tabs |
+| `src/rose.js` | compass rose on the stage and its checkbox ([layout](features/layout.md)) |
 | `src/combo.js` | search by name and the suggestion list, shared by tabs |
 | `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
@@ -34,7 +35,7 @@ A static page with no backend. All data is files under `public/`, fetched by the
 1. Create `Globe` and `Labels`, then `await loadData()`.
 2. Build the `app` object, the map menu and the tabs. Every tool's `mount` runs once here.
 3. Add the axis, pole labels and grid overlays. Wire globe events and controls.
-4. `await showMap(maps[0])`, then open the directions tab if no tab is open yet.
+4. `await showMap(maps[0])`, then open the meridians and parallels tab if no tab is open yet.
 5. In dev mode only, set `window.app`.
 
 An error at start lands in `fail`. A map that fails to load shows its own message and the menu goes back to the map still on the globe. Both use the status line.
@@ -44,7 +45,7 @@ An error at start lands in `fail`. A map that fails to load shows its own messag
 | Field | Meaning |
 |---|---|
 | `globe`, `labels`, `data` | the instances above |
-| `place` | last chosen point `{lat, lon, name?, kind?}`, shared by the directions and place tabs |
+| `place` | last chosen point `{lat, lon, name?, kind?}`, set by the place tab |
 | `tool` | the open tool |
 | `map` | the shown map |
 | `redraw()` | paints the shown map again after its own control changed what `draw` paints: `load`, `globe.setMap`, fresh labels. The legend and `mount` stay |

@@ -32,7 +32,6 @@ Read names on the globe. More appear when zooming in. The "Názvy" checkbox hide
 - Text is set with `textContent`.
 - Width is measured once and cached. Call `remeasure` after anything that changes label size.
 - The layer is `aria-hidden` and ignores pointer events, except rank markers.
-- A label with an empty name and `kind: 'hole'` reserves space (used under the directions dot).
 
 ## Tests
 

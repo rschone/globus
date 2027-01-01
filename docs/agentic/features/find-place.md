@@ -8,7 +8,7 @@
 - Type coordinates.
 - Type a record question ("5 nejdelších řek") and jump to the [records](records.md) tab.
 - Click the globe to learn what is there.
-- From the card, go to directions or fly to the antipode.
+- From the card, unfold where the cardinal directions lead, or fly to the antipode.
 
 ## Search
 
@@ -41,9 +41,11 @@ If parsing fails but the text matches a record list, the list wins.
 
 `describe` fills the card: name and kind, latitude and longitude with distances, country, height or sea depth, local time, climate belt, hemisphere, what is on the opposite side. Rows depend on `kind`; large areas, countries, continents and oceans skip rows that make no sense for them. At a pole there is no longitude or local time.
 
+`ways` adds the folded part: distances to the poles, around the parallel, and where the noon Sun stands. It stays open from place to place once unfolded.
+
 ## Wikipedia links
 
-- `src/wiki.json` maps `kind:name` to a Czech Wikipedia article title. The card shows the link right under the name, only when the key exists.
+- `src/wiki.json` maps `kind:name` to a Czech Wikipedia article title. The card shows a short "wiki" link right of the name, only when the key exists; its `aria-label` has the full title.
 - Clicked points and typed coordinates have no name, so no link.
 - The file is generated: [add places](../howto/add-places.md).
 

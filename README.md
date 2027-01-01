@@ -7,9 +7,8 @@ Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem z�
 ## Co umí
 
 - **Mapy:** 13 map podle témat, s vysvětlivkami a přiblížením do detailu.
-- **Světové strany:** kterým směrem co leží a kam dojdete, když půjdete pořád rovně.
-- **Poledníky a rovnoběžky:** najde zadaný poledník nebo rovnoběžku a vysvětlí je.
-- **Najdi místo:** hledá podle názvu i souřadnic, u míst je odkaz na Wikipedii.
+- **Poledníky a rovnoběžky:** najde zadaný poledník nebo rovnoběžku a vysvětlí je. Směry ukazuje růžice světových stran.
+- **Najdi místo:** hledá podle názvu i souřadnic, u míst je odkaz na Wikipedii a vzdálenost k pólům.
 - **Časový rozdíl:** krok za krokem spočítá rozdíl dvou míst, i s letním časem a výjimkami.
 - **Rekordy:** nejvyšší hory, nejhlubší jezera a další žebříčky, také se zkoušením.
 
@@ -37,6 +36,10 @@ npm run preview   # zobrazí sestavený web
 ```
 
 Prohlížeč musí podporovat WebGL.
+
+## Nápady a návrhy
+
+Budeme rádi za každý nápad nebo návrh na zlepšení, napište ho do [Issues](https://github.com/rschone/globus/issues).
 
 ## Zdroje a licence dat
 
