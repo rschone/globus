@@ -1,9 +1,11 @@
 // Question generators. No DOM, no three.js: Node tests and later a server import this.
 import { standardOffset } from '../data.js'
-import { formatPoint } from '../geo.js'
-import { places } from '../places.js'
+import { POLAR, TROPIC, bbox, contains, fold, formatLat, formatLon, formatPoint } from '../geo.js'
+import { areaOf } from '../areas.js'
+import { places, stateOf } from '../places.js'
 import { shapes as landShapes } from '../places/land.js'
 import { shapes as waterShapes } from '../places/water.js'
+import records from '../records/index.js'
 import { newId, shuffled } from './model.js'
 
 const num = (v) => v.toLocaleString('cs-CZ', { maximumFractionDigits: 2 }).replace('-', '−')
@@ -480,5 +482,335 @@ export function timeDifference(a, b, { data, year = 2027 } = {}) {
     ...base('number', `O kolik hodin se liší čas na těchto místech: ${label(a)} a ${label(b)}? Počítej bez letního času.`, 'time',
       `${label(a)} má bez letního času ${utc(offsets[0])}, ${label(b)} ${utc(offsets[1])}.`),
     value, unit: 'h', full: 0, zero: 1,
+  }
+}
+
+/*
+ * Ordering questions. Only lists whose values are apart enough are here: two items get into one question
+ * when they differ by at least `gap` and one is at least `ratio` times the other. `skip` are disputed values.
+ * Unranked lists, disputed rankings (seas, cities, waterfalls) and lists with too few clear steps are refused.
+ */
+const ORDERS = {
+  'highest-mountains': { text: 'Seřaď hory od nejvyšší po nejnižší.', from: 'nejvyšší', to: 'nejnižší', gap: 60, known: ['Mount Everest', 'K2 (Čhogori)'] },
+  'highest-mountains-czechia': { text: 'Seřaď české hory od nejvyšší po nejnižší.', from: 'nejvyšší', to: 'nejnižší', gap: 15, known: ['Sněžka', 'Praděd'] },
+  'highest-volcanoes': { text: 'Seřaď sopky od nejvyšší po nejnižší podle nadmořské výšky.', from: 'nejvyšší', to: 'nejnižší', gap: 40 },
+  'longest-ranges': { text: 'Seřaď pohoří od nejdelšího po nejkratší.', from: 'nejdelší', to: 'nejkratší', gap: 1000, known: ['Andy', 'Skalnaté hory'] },
+  'largest-deserts': { text: 'Seřaď pouště od největší po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.25, skip: ['Kalahari'], known: ['Sahara', 'Gobi', 'Arabská poušť'] },
+  'largest-islands': { text: 'Seřaď ostrovy od největšího po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.15, known: ['Grónsko', 'Madagaskar', 'Borneo'] },
+  'lowest-places': { text: 'Seřaď místa od nejníže po nejvýše položené.', from: 'nejníže', to: 'nejvýše', gap: 15, known: ['Mrtvé moře (břeh)'] },
+  'continents-by-area': { text: 'Seřaď světadíly od největšího po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.15 },
+  'deepest-lakes': { text: 'Seřaď jezera od nejhlubšího po nejmělčí.', from: 'nejhlubší', to: 'nejmělčí', ratio: 1.12, skip: ['Issyk-kul'], known: ['Bajkal', 'Kaspické moře', 'Tanganika'] },
+  'largest-lakes': { text: 'Seřaď jezera od největšího po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.12, known: ['Kaspické moře', 'Hořejší jezero', 'Viktoriino jezero'] },
+  'river-discharge': { text: 'Seřaď řeky od nejvodnatější po nejméně vodnatou.', from: 'nejvodnatější', to: 'nejméně vodnatá', ratio: 1.2, known: ['Amazonka', 'Kongo'] },
+  'czech-rivers': { text: 'Seřaď řeky od nejdelší po nejkratší podle délky na území Česka.', from: 'nejdelší', to: 'nejkratší', gap: 15, ratio: 1.08, known: ['Vltava', 'Labe', 'Morava'] },
+  'czech-lakes': { text: 'Seřaď jezera od největšího po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.2 },
+  'czech-ponds': { text: 'Seřaď rybníky od největšího po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.2, known: ['Rožmberk'] },
+  'oceans-area': { text: 'Seřaď oceány od největšího po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.15, known: ['Tichý oceán', 'Atlantský oceán', 'Indický oceán'] },
+  'oceans-depth': { text: 'Seřaď oceány od nejhlubšího po nejmělčí podle jejich největší hloubky.', from: 'nejhlubší', to: 'nejmělčí', gap: 500, skip: ['Indický oceán'], known: ['Tichý oceán', 'Atlantský oceán'] },
+  'deepest-trenches': { text: 'Seřaď oceánské příkopy od nejhlubšího po nejmělčí.', from: 'nejhlubší', to: 'nejmělčí', gap: 400, skip: ['Boninský příkop'], known: ['Mariánský příkop'] },
+  'largest-countries': { text: 'Seřaď státy od největšího po nejmenší.', from: 'největší', to: 'nejmenší', ratio: 1.12, known: ['Rusko', 'Kanada', 'Brazílie'] },
+  'smallest-countries': { text: 'Seřaď státy od nejmenšího po největší.', from: 'nejmenší', to: 'největší', ratio: 1.2, known: ['Vatikán', 'Monako'] },
+  'populous-countries': { text: 'Seřaď státy od nejlidnatějšího po nejméně lidnatý.', from: 'nejlidnatější', to: 'nejméně lidnatý', ratio: 1.08, known: ['Indie', 'Čína', 'Spojené státy'] },
+  'continents-population': { text: 'Seřaď světadíly od nejlidnatějšího po nejméně lidnatý.', from: 'nejlidnatější', to: 'nejméně lidnatý', ratio: 1.15 },
+  'highest-capitals': { text: 'Seřaď hlavní města od nejvýše po nejníže položené.', from: 'nejvýše', to: 'nejníže', gap: 150, known: ['La Paz'] },
+  'most-neighbours': { text: 'Seřaď státy od toho s nejvíce sousedy po ten s nejméně sousedy.', from: 'nejvíc sousedů', to: 'nejméně sousedů', gap: 1, known: ['Čína', 'Rusko', 'Brazílie'] },
+  'czech-cities': { text: 'Seřaď města od největšího po nejmenší podle počtu obyvatel.', from: 'největší', to: 'nejmenší', ratio: 1.3, known: ['Praha', 'Brno', 'Ostrava'] },
+}
+
+/** An order question from items given first to last; they are stored mixed, never already in order. */
+export function orderQuestion(text, sorted, { from, to, map = 'terrain', explain = '', key = text }) {
+  const items = shuffled(sorted, key)
+  if (items.every((x, i) => x === sorted[i])) items.push(items.shift())
+  return { ...base('order', text, map, explain), items, correct: sorted.map((x) => items.indexOf(x)), from, to }
+}
+
+/** "Order these" from a record list, or null when the list has no three items safely apart. */
+export function orderFromRecord(list, { count = 4, seed = 1 } = {}) {
+  const o = ORDERS[list.id]
+  const t = T[list.id]
+  if (!o || !t) return null
+  const key = `${seed}|${list.id}|order`
+  const size = Math.min(6, Math.max(3, count))
+  const apart = (a, b) => Math.abs(a.value - b.value) >= (o.gap ?? 0) &&
+    Math.max(Math.abs(a.value), Math.abs(b.value)) >= Math.min(Math.abs(a.value), Math.abs(b.value)) * (o.ratio ?? 1)
+  const pool = list.items.filter((i) => !o.skip?.includes(i.name))
+  let best = []
+  // A greedy pick can end short, so a few orders are tried; the well known items go first in each.
+  for (let n = 0; n < 12 && best.length < size; n++) {
+    const order = shuffled(pool, `${key}|${n}`)
+    if (n < 6) order.sort((a, b) => Boolean(o.known?.includes(b.name)) - Boolean(o.known?.includes(a.name)))
+    const got = []
+    for (const item of order) if (got.length < size && got.every((g) => apart(g, item))) got.push(item)
+    if (got.length > best.length) best = got
+  }
+  if (best.length < 3) return null
+  // Lists are stored from rank 1.
+  const sorted = [...best].sort((a, b) => list.items.indexOf(a) - list.items.indexOf(b))
+    .map((item) => ({ text: itemText(t, item), note: amount(list, t, item), lat: item.lat, lon: item.lon }))
+  return orderQuestion(o.text, sorted, { ...o, map: t.map, explain: t.year ? `Hodnoty: ${t.year}.` : '', key })
+}
+
+/**
+ * Places from north to south (`lat`) or from west to east (`lon`). Null when fewer than 3 or more than 6,
+ * when two are too close to tell, or when west to east would have to go across the 180th meridian.
+ */
+export function orderPlaces(list, by, { seed = 1 } = {}) {
+  if (list.length < 3 || list.length > 6 || !['lat', 'lon'].includes(by)) return null
+  const sorted = [...list].sort((a, b) => (by === 'lat' ? b.lat - a.lat : a.lon - b.lon))
+  if (by === 'lon' && sorted.at(-1).lon - sorted[0].lon > 180) return null
+  // The point of an area is only its middle, so areas have to be much further apart.
+  const room = (p) => (SPOTS.includes(p.kind) ? 1 : 10)
+  if (sorted.some((p, i) => i && Math.abs(p[by] - sorted[i - 1][by]) < Math.max(room(p), room(sorted[i - 1])))) return null
+  const what = list.every((p) => p.kind === 'city') ? 'města' : list.every((p) => p.kind === 'peak') ? 'hory' : 'místa'
+  const [text, from, to] = by === 'lat'
+    ? [`Seřaď ${what} od severu k jihu.`, 'nejsevernější', 'nejjižnější']
+    : [`Seřaď ${what} od západu k východu.`, 'nejzápadnější', 'nejvýchodnější']
+  const items = sorted.map((p) => ({ text: label(p), note: by === 'lat' ? formatLat(p.lat) : formatLon(p.lon), lat: p.lat, lon: p.lon }))
+  return orderQuestion(text, items, { from, to, key: `${seed}|${by}|${items.map((i) => i.text).join()}` })
+}
+
+/* Clues. */
+
+const GENERIC = new Set('more jezero reka hora ostrov ostrovy poloostrov pohori poust mesto stat statu republika severni jizni vychodni zapadni nova novy velka velke velky svateho vodopad zaliv mount'.split(' '))
+// s and z are taken as one, so that Brasília counts as naming Brazílie.
+const roots = (text) => (fold(text).match(/[a-z0-9]+/g) ?? []).map((w) => w.replaceAll('z', 's'))
+const GENERIC_ROOTS = new Set([...GENERIC].map((w) => w.replaceAll('z', 's')))
+
+/** Whether the text says the name, or a word of it in another form. */
+export function names(text, name) {
+  const words = roots(text)
+  return roots(name).filter((w) => w.length > 1 && !GENERIC_ROOTS.has(w)).some((n) => words.some((w) => w.startsWith(n.slice(0, 4))))
+}
+
+const bare = (name) => name.replace(/ \([^)]*\)$/, '')
+const GROUP = {
+  'populous-countries': { kind: 'country', many: 'pět nejlidnatějších států světa', nth: (o) => `Jsem ${o.m} stát světa.`, word: 'nejlidnatější' },
+  'highest-mountains': { kind: 'peak', many: 'pět nejvyšších hor světa', nth: (o) => `Jsem ${o.f} hora světa.`, word: 'nejvyšší' },
+  'highest-mountains-czechia': { kind: 'peak', many: 'pět nejvyšších hor Česka', nth: (o) => `Jsem ${o.f} hora Česka.`, word: 'nejvyšší' },
+  'highest-volcanoes': { kind: 'peak', many: 'pět nejvyšších sopek světa', nth: (o) => `Jsem ${o.f} sopka světa.`, word: 'nejvyšší' },
+  'longest-ranges': { kind: 'range', many: 'pět nejdelších pohoří na souši', nth: (o) => `Jsem ${o.n} pohoří na souši.`, word: 'nejdelší' },
+  'largest-deserts': { kind: 'desert', many: 'pět největších pouští mimo polární kraje', nth: (o) => `Když nepočítáme polární pustiny, jsem ${o.f} poušť světa.`, word: 'největší' },
+  'largest-islands': { kind: 'island', many: 'pět největších ostrovů světa', nth: (o) => `Jsem ${o.m} ostrov světa.`, word: 'největší' },
+  'largest-peninsulas': { kind: 'peninsula', many: 'tři největší poloostrovy světa', nth: (o) => `Jsem ${o.m} poloostrov světa.`, word: 'největší' },
+  'deepest-lakes': { kind: 'lake', many: 'pět nejhlubších jezer světa', nth: (o) => `Jsem ${o.n} jezero světa.`, word: 'nejhlubší' },
+  'largest-lakes': { kind: 'lake', many: 'pět největších jezer světa', nth: (o) => `Podle rozlohy jsem ${o.n} jezero světa.`, word: 'největší' },
+  'czech-rivers': { kind: 'river', many: 'pět nejdelších řek na území Česka', nth: (o) => `Na území Česka jsem ${o.f} řeka.`, word: 'nejdelší' },
+  'largest-countries': { kind: 'country', many: 'pět největších států světa', nth: (o) => `Podle rozlohy jsem ${o.m} stát světa.`, word: 'největší' },
+  'smallest-countries': { kind: 'country', many: 'pět nejmenších států světa', nth: (o) => `Podle rozlohy jsem ${o.m} stát světa.`, word: 'nejmenší' },
+  'czech-cities': { kind: 'city', many: 'pět největších měst Česka', nth: (o) => `Podle počtu obyvatel jsem ${o.n} město v Česku.`, word: 'největší' },
+}
+const EACH = {
+  'continent-summits': {
+    kind: 'peak', says: {
+      'Mount Everest': 'Jsem nejvyšší hora Asie.', Aconcagua: 'Jsem nejvyšší hora Jižní Ameriky.', Denali: 'Jsem nejvyšší hora Severní Ameriky.',
+      'Kilimandžáro': 'Jsem nejvyšší hora Afriky.', 'Mount Vinson': 'Jsem nejvyšší hora Antarktidy.',
+    },
+  },
+  'longest-rivers-continents': {
+    kind: 'river', says: {
+      Nil: 'Jsem nejdelší řeka Afriky.', 'Jang-c’-ťiang (Dlouhá řeka)': 'Jsem nejdelší řeka Asie.', Volha: 'Jsem nejdelší řeka Evropy.',
+      Amazonka: 'Jsem nejdelší řeka Jižní Ameriky.', Murray: 'Jsem nejdelší řeka Austrálie.',
+    },
+  },
+}
+
+/** What the record lists say about a place: sentences that fit a group, and sentences that fit only it. */
+function fromLists(place, lists) {
+  const group = []
+  const only = []
+  for (const list of lists) {
+    const each = EACH[list.id]
+    const said = each?.kind === place.kind && Object.entries(each.says).find(([n]) => bare(n) === bare(place.name))
+    // A continent record is put first, so that a world record stays the easier clue.
+    if (said) only.unshift(said[1])
+    const g = GROUP[list.id]
+    const t = T[list.id]
+    if (!g || g.kind !== place.kind) continue
+    const rank = list.items.findIndex((i) => bare(i.name) === bare(place.name)) + 1
+    if (!rank) continue
+    group.push(`Patřím mezi ${g.many}.`)
+    // Only the ranks that may be asked about are safe to state.
+    const safe = rank === 1 ? t.top && !t.bad : t.pos?.includes(rank)
+    const o = rank === 1 ? { m: g.word, f: g.word, n: g.word } : { m: `${ORD.m[rank]} ${g.word}`, f: `${ORD.f[rank]} ${g.word}`, n: `${ORD.n[rank]} ${g.word}` }
+    if (safe) only.push(g.nth(o))
+  }
+  return { group, only }
+}
+
+const CONTINENTS = ['Evropa', 'Asie', 'Afrika', 'Severní Amerika', 'Jižní Amerika', 'Austrálie', 'Antarktida']
+const IN = {
+  Evropa: 'v Evropě', Asie: 'v Asii', Afrika: 'v Africe', 'Severní Amerika': 'v Severní Americe', 'Jižní Amerika': 'v Jižní Americe',
+  'Austrálie': 'v Austrálii a Oceánii', Antarktida: 'v Antarktidě',
+}
+// On more than one continent, so that naming one would mislead.
+const ACROSS = ['Rusko', 'Turecko', 'Kazachstán', 'Egypt', 'Ázerbájdžán', 'Gruzie', 'Indonésie']
+const continentOf = ({ lat, lon }, areas) =>
+  CONTINENTS.find((n) => areas?.[`continent:${n}`] && contains({ polys: areas[`continent:${n}`], box: bbox(areas[`continent:${n}`]) }, lat, lon))
+
+/** Neighbours by land: countries whose borders share points. */
+function neighbours(country, countries) {
+  const key = ([x, y]) => `${x},${y}`
+  const own = new Set(country.polys.flat(2).map(key))
+  return countries.filter((c) => c.name !== country.name && !NOT_STATES.includes(c.name) && c.polys.flat(2).filter((p) => own.has(key(p))).length > 1)
+}
+
+// Parts of the map that "the state ..." would be wrong for.
+const NOT_STATES = [
+  'Antarktida', 'ledovec Siačen', 'Grónsko', 'Západní Sahara', 'Hongkong', 'Macao', 'Portoriko', 'Falklandské ostrovy', 'Nová Kaledonie',
+  'Francouzská Polynésie', 'Faerské ostrovy', 'Somaliland', 'Severní Kypr',
+]
+
+const extent = (ring) => {
+  const xs = ring.map(([x]) => x)
+  const ys = ring.map(([, y]) => y)
+  return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))
+}
+
+// The edge of these is not a real line, so a shape has to go well over before it counts.
+const ROUGH = ['range', 'plain', 'desert', 'plateau', 'basin', 'peninsula', 'sea', 'ocean', 'strait', 'trench', 'seafloor']
+
+/**
+ * The whole shape of a place as separate lines of [lon, lat], or [] when the app has none. A river is its whole
+ * course from `data.paths` (see `riverPaths` in data.js); its label point alone says nothing about the rest.
+ */
+function linesOf(place, data) {
+  if (place.kind === 'river') {
+    const course = data.paths?.[place.name]
+    return course ? [course.flat()] : []
+  }
+  if (SPOTS.includes(place.kind)) return []
+  return (areaOf(place, { lakes: [], ...data })?.polys ?? []).map((p) => p[0])
+}
+
+const LINES = [
+  { at: 0, name: 'rovník' }, { at: 0, lon: true, name: 'nultý poledník' },
+  { at: TROPIC, name: 'obratník Raka' }, { at: -TROPIC, name: 'obratník Kozoroha' },
+  { at: POLAR, name: 'severní polární kruh' }, { at: -POLAR, name: 'jižní polární kruh' },
+]
+
+/** The equator, prime meridian, tropics and polar circles that one of the lines really goes across. */
+function crossed(lines, margin) {
+  return LINES.filter(({ at, lon }) => lines.some((line) => {
+    const v = lon ? 0 : 1
+    let [below, above, across] = [false, false, false]
+    for (let i = 0; i < line.length; i++) {
+      const d = line[i][v] - at
+      if (d < -margin) below = true
+      if (d > margin) above = true
+      // A jump over the 180th meridian is not a way across the prime one.
+      if (i && line[i - 1][v] - at <= 0 !== d <= 0 && Math.abs(line[i][0] - line[i - 1][0]) < 180) across = true
+    }
+    return below && above && (across || !lon)
+  }))
+}
+
+/** The continent nearly all of the shape lies on, or of the point for a place without one. */
+function continentFor(place, lines, data) {
+  if (['ocean', 'sea', 'strait', 'trench', 'seafloor', 'continent'].includes(place.kind) || ACROSS.includes(place.name)) return null
+  if (SPOTS.includes(place.kind)) return continentOf(place, data.areas)
+  const all = lines.flat()
+  const count = {}
+  for (let i = 0; i < all.length; i += Math.max(1, Math.floor(all.length / 200))) {
+    const found = continentOf({ lon: all[i][0], lat: all[i][1] }, data.areas)
+    if (found) count[found] = (count[found] ?? 0) + 1
+  }
+  const [best] = Object.entries(count).sort((a, b) => b[1] - a[1])
+  const total = Object.values(count).reduce((a, b) => a + b, 0)
+  return best && best[1] >= 0.97 * total ? best[0] : null
+}
+
+// A sentence about the state under the label point. Seas get none: the point says nothing about their shores.
+const STATE = {
+  river: (s) => `Protékám státem ${s}.`,
+  range: (s) => `Táhnu se státem ${s}.`,
+  peak: (s) => `Stojím ve státě ${s}.`,
+  lake: (s) => `Zasahuji do státu ${s}.`,
+  desert: (s) => `Zasahuji do státu ${s}.`,
+  plain: (s) => `Zasahuji do státu ${s}.`,
+  plateau: (s) => `Zasahuji do státu ${s}.`,
+  basin: (s) => `Zasahuji do státu ${s}.`,
+  island: (s) => `Najdeš na mně území státu ${s}.`,
+  peninsula: (s) => `Najdeš na mně území státu ${s}.`,
+  waterfall: (s) => `Najdeš mě ve státě ${s}.`,
+  cape: (s) => `Najdeš mě ve státě ${s}.`,
+}
+const LIE = { river: 'Teču', range: 'Táhnu se', peak: 'Stojím', desert: 'Rozkládám se', plain: 'Rozkládám se' }
+
+// Lengths of these are argued about.
+const NO_LENGTH = ['Amazonka', 'Nil', 'Andy']
+function measured(place, lists) {
+  if (place.kind === 'peak') return place.height ? `Měřím ${num(place.height)} m.` : null
+  for (const id of ['longest-rivers', 'longest-rivers-continents', 'longest-ranges', 'czech-rivers']) {
+    const item = lists.find((l) => l.id === id)?.items.find((i) => bare(i.name) === bare(place.name))
+    if (!item || NO_LENGTH.includes(bare(item.name)) || (place.kind === 'range') !== (id === 'longest-ranges')) continue
+    if (place.kind !== 'river' && place.kind !== 'range') continue
+    const length = `${item.approx ? 'asi ' : ''}${num(item.value)} km`
+    return id === 'czech-rivers' ? `Na území Česka měřím ${length}.` : `Měřím ${length}.`
+  }
+  return null
+}
+
+const capitalsOf = (state, data) => places.filter((p) => p.kind === 'city' && p.capital && !p.dup && stateOf(p, data) === state)
+
+const degrees = (value, plus, minus, what) => `Ležím přibližně na ${Math.abs(Math.round(value))}° ${value > 0 ? plus : minus} ${what}.`
+
+/**
+ * A draft of a clues question about a place or a country, hardest clue first, from the app's data only.
+ * Null when there are not two true clues of which the last one points to this place alone.
+ * `data` is the app data; `areas` in it (`loadAreas`) and `paths` (`riverPaths`) add clues about shapes.
+ */
+export function cluesFor(place, { seed = 1, data, lists = records } = {}) {
+  if (!data) return null
+  const { name, kind, lat, lon } = place
+  const country = kind === 'country' ? data.countries.find((c) => c.name === name) : null
+  if (kind === 'country' && !country) return null
+  const { group, only } = fromLists(place, lists)
+  const lines = linesOf(place, data)
+  const clues = []
+  // Coordinates only for what is a spot on the map.
+  if (SPOTS.includes(kind)) {
+    clues.push(Math.round(lat) ? degrees(lat, 'severní', 'jižní', 'šířky') : 'Ležím téměř na rovníku.')
+    if (kind === 'city' && Math.round(lon) && Math.abs(Math.round(lon)) < 180) clues.push(degrees(lon, 'východní', 'západní', 'délky'))
+  }
+  const measure = measured(place, lists)
+  if (measure) clues.push(measure)
+  const through = kind === 'river' ? 'Protínám' : 'Prochází mnou'
+  clues.push(...shuffled(crossed(lines, ROUGH.includes(kind) ? 1 : 0.3), `${seed}|${name}|lines`).slice(0, 2).map((l) => `${through} ${l.name}.`))
+  const continent = continentFor(place, lines, data)
+  if (continent) clues.push(`${LIE[kind] ?? 'Ležím'} ${IN[continent]}.`)
+  const easy = []
+  if (country) {
+    const count = lists.find((l) => l.id === 'most-neighbours')?.items.find((i) => i.name === name && !i.approx)
+    if (count) clues.push(`Po souši mám ${count.value} sousedů.`)
+    clues.push(...group)
+    // The best known neighbours of the largest part, so that an overseas border does not puzzle anyone.
+    const largest = (c) => c.polys.reduce((a, b) => (extent(b[0]) > extent(a[0]) ? b : a))
+    const known = neighbours({ ...country, polys: [largest(country)] }, data.countries)
+      .filter((n) => !names(n.name, name))
+      .sort((a, b) => a.rank - b.rank || extent(largest(b)[0]) - extent(largest(a)[0]))
+      .slice(0, 2)
+    if (known.length) clues.push(`Mezi mé sousedy patří ${known.map((n) => n.name).join(' a ')}.`)
+    const capitals = capitalsOf(name, data)
+    if (capitals.length) easy.push(`${capitals.length > 1 ? 'Jedno z mých hlavních měst' : 'Mé hlavní město'} je ${capitals[0].name}.`)
+  } else {
+    const state = data.country(lat, lon)?.name
+    if (state && !NOT_STATES.includes(state) && STATE[kind]) clues.push(STATE[kind](state))
+    clues.push(...group)
+    if (kind === 'city' && place.capital) {
+      const of = stateOf(place, data)
+      // With two capitals the state does not tell which one is meant.
+      if (of && capitalsOf(of, data).length === 1) easy.push(`Jsem hlavní město státu ${of}.`)
+    }
+  }
+  const safe = (c) => !names(c, name)
+  // The last clue has to fit this place alone, and may not be lost for saying its name.
+  const last = [...only, ...easy].filter(safe).at(-1)
+  if (!last) return null
+  const all = [...clues, ...only, ...easy].filter((c) => safe(c) && c !== last)
+  const picked = [...all.slice(-4), last]
+  if (picked.length < 2) return null
+  return {
+    ...base('clues', 'Kdo jsem? Najdi mě na glóbu.', MAP_OF[kind] ?? 'terrain', ''),
+    clues: picked, by: 'globe', target: { name, kind, lat, lon }, ...tolerance(place),
   }
 }

@@ -3,26 +3,30 @@ import { areaFill, dot, line } from '../globe.js'
 import { areaOf, areaView, loadAreas } from '../areas.js'
 import { fitView, riverPaths } from '../data.js'
 import place from '../tools/place.js'
-import { EARTH_RADIUS, destination, formatPoint, km, parseCoords } from '../geo.js'
+import { EARTH_RADIUS, destination, fold, formatPoint, km, parseCoords } from '../geo.js'
 import { Combo, hint, placeIndex, searchPlaces } from '../combo.js'
 import { maps } from '../maps.js'
 import records, { matchLists } from '../records/index.js'
 import { LIMITS, blank, newId, shuffled, validateSet } from './model.js'
-import { asks, distance, fromPlace, fromPoint, fromRecord, timeDifference } from './make.js'
+import { asks, cluesFor, distance, fromPlace, fromPoint, fromRecord, orderFromRecord, orderPlaces, timeDifference } from './make.js'
 import './build.css'
 
-/** The four ways to add a question. Two of them are the same type of the model. */
+/** The ways to add a question. Two of them are the same type of the model. */
 const KINDS = [
-  { id: 'globe', type: 'globe', name: 'Najdi na glóbu', about: 'Ukázat na glóbu místo podle názvu.' },
-  { id: 'coords', type: 'globe', name: 'Najdi souřadnice', about: 'Ukázat bod podle zeměpisné šířky a délky.' },
-  { id: 'choice', type: 'choice', name: 'Vyber z možností', about: 'Otázka a 2 až 6 odpovědí. Jdou vyplnit z rekordů.' },
-  { id: 'number', type: 'number', name: 'Tipni číslo', about: 'Vzdálenost, čas, výška a jiná čísla.' },
+  { id: 'globe', type: 'globe', name: 'Najdi na glóbu', about: 'Místo podle názvu' },
+  { id: 'coords', type: 'globe', name: 'Najdi souřadnice', about: 'Bod podle šířky a délky' },
+  { id: 'choice', type: 'choice', name: 'Vyber z možností', about: '2 až 6 odpovědí' },
+  { id: 'number', type: 'number', name: 'Tipni číslo', about: 'Vzdálenost, čas, výška' },
+  { id: 'order', type: 'order', name: 'Seřaď', about: '3 až 6 věcí do řady' },
+  { id: 'clues', type: 'clues', name: 'Hádej podle nápověd', about: 'Od těžké po lehkou' },
 ]
+const CLUE_TEXT = { globe: 'Kdo jsem? Najdi mě na glóbu.', choice: 'Kdo jsem?' }
 const STEPS = [['přísně', 0.5], ['běžně', 1], ['mírně', 2]]
 const ASKS = [['top', 'Co je první'], ['position', 'Co je na n-tém místě'], ['odd', 'Co tam nepatří']]
 /** Which lists can fill a question of each type: asking for the value gives a number to guess. */
 const CHOICE_LISTS = records.filter((l) => asks(l).some((a) => a !== 'value'))
 const NUMBER_LISTS = records.filter((l) => asks(l).includes('value'))
+const ORDER_LISTS = records.filter((l) => orderFromRecord(l, { seed: 1 }))
 const SECONDS = [10, 20, 30, 45, 60, 90, 120, 180, 300]
 const SPOT = '#d6006e'
 
@@ -39,6 +43,31 @@ function mix(q) {
   const order = shuffled([...q.options.keys()], newId())
   q.correct = order.indexOf(q.correct)
   q.options = order.map((i) => q.options[i])
+}
+
+/** The items of an ordering question as the teacher sees them: first to last. */
+const inOrder = (q) => q.correct.map((i) => q.items[i])
+
+/** Stores items given first to last in a mixed order, for the same reason. */
+function mixOrder(q, ordered) {
+  q.correct = shuffled([...ordered.keys()], newId())
+  q.items = []
+  ordered.forEach((item, k) => { q.items[q.correct[k]] = item })
+}
+
+/** Is the answer asked for by a point on the globe, or by picking an option? */
+const onGlobe = (q) => q?.type === 'globe' || (q?.type === 'clues' && q.by === 'globe')
+const byOptions = (q) => q?.type === 'choice' || (q?.type === 'clues' && q.by === 'choice')
+
+// Words of a name that say only what kind of thing it is, so a clue may use them.
+const GENERIC = new Set('hora hory reka more jezero ostrov ostrovy poloostrov pohori poust zaliv mys nizina vysocina planina plosina panev prulivy pruliv prikop ocean vodopad mesto stat severni jizni zapadni vychodni velka velky velke nova novy nove'.split(' '))
+/** Whether a clue says the name of the answer, also in another Czech ending. */
+function tells(clue, name) {
+  const words = fold(clue).split(/[^a-z0-9]+/)
+  return fold(name ?? '').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !GENERIC.has(w)).some((w) => {
+    const stem = w.length > 5 ? w.slice(0, -2) : w.length > 3 ? w.slice(0, -1) : w
+    return words.some((x) => x.startsWith(stem) && x.length <= w.length + 3)
+  })
 }
 
 /**
@@ -69,7 +98,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
 
   /** Loads the shape of the target, then draws the question again and turns the globe to it. */
   async function look(q) {
-    const t = q?.type === 'globe' && q.target
+    const t = onGlobe(q) && q.target
     if (!t || !Number.isFinite(t.lat)) return
     const missing = t.name && (t.kind === 'river' ? !rivers : !areas && t.kind !== 'country')
     if (missing) {
@@ -93,9 +122,9 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
 
   /** A field of a fresh question, or of the set, complains only once it was used. */
   function use(key, value) {
-    // Options are filled one by one, so a missing one is pointed out only when a text is erased.
-    if (/^o\d+$/.test(key) && value) return
-    const field = /^[or]\d+$/.test(key) ? 'options' : key
+    // Options, items and clues are filled one by one, so a missing one is pointed out only when a text is erased.
+    if (/^[oic]\d+$/.test(key) && value) return
+    const field = /^[or]\d+$/.test(key) ? 'options' : /^[in]\d+$/.test(key) ? 'items' : /^c\d+$/.test(key) ? 'clues' : key
     state.used.add(`${current()?.id ?? ''}:${field}`)
   }
 
@@ -149,7 +178,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
   function go(i) {
     settle()
     if (current()?.fresh) { delete current().fresh; save() }
-    Object.assign(state, { open: i, fill: undefined, picking: false, place: null, quick: null, pair: null, list: null, failed: false, unsure: false })
+    Object.assign(state, { open: i, fill: undefined, picking: false, place: null, quick: null, pair: null, list: null, failed: false, unsure: false, by: null, places: [], none: false })
     pick = null
     render()
     const title = root.querySelector('h3')
@@ -278,6 +307,8 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
     // A blank question of the model is filled with zeros; here nothing is chosen until the teacher chooses it.
     if (kind.type === 'globe') delete q.target
     if (kind.type === 'number') { delete q.value; delete q.full; delete q.zero }
+    if (kind.type === 'order') mixOrder(q, [{ text: '' }, { text: '' }, { text: '' }])
+    if (kind.type === 'clues') { delete q.target; q.text = q.auto = CLUE_TEXT.globe }
     set.questions.push(q)
     state.undo = null
     save()
@@ -300,7 +331,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
     map.onchange = () => { q.map = map.value || null; if (q.map) app.setMap(q.map); changed() }
 
     const warning = h('p', { className: 'warning', hidden: !q.names },
-      q.type === 'globe' ? 'Názvy na glóbu mohou prozradit, kde to je.' : 'Názvy na glóbu mohou prozradit správnou odpověď.')
+      onGlobe(q) ? 'Názvy na glóbu mohou prozradit, kde to je.' : 'Názvy na glóbu mohou prozradit správnou odpověď.')
     const names = h('input', { type: 'checkbox', checked: !!q.names, 'data-key': 'names' })
     names.onchange = () => { q.names = names.checked; warning.hidden = !names.checked; changed() }
 
@@ -310,15 +341,19 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
     time.value = q.seconds ? String(q.seconds) : ''
     time.onchange = () => { q.seconds = time.value ? +time.value : null; changed() }
 
-    const body = q.type === 'globe' ? globeFields(q) : q.type === 'choice' ? choiceFields(q) : q.type === 'number' ? numberFields(q) : []
     const textField = h('div', { className: 'field' }, h('label', { htmlFor: 'q-text' }, 'Zadání pro žáky'), text, slot('text'))
+    // Whatever fills in the text comes before it; what is written by hand comes after it.
+    const parts = q.type === 'globe' ? [...globeFields(q), textField]
+      : q.type === 'choice' ? [fillChoice(q), textField, answerFields(q)]
+        : q.type === 'number' ? (([fill, ...rest]) => [fill, textField, ...rest])(numberFields(q))
+          : q.type === 'order' ? (([fill, ...rest]) => [fill, textField, ...rest])(orderFields(q, text))
+            : [...clueFields(q), textField]
 
     return h('div', { className: 'build' },
       h('button', { type: 'button', className: 'back hint', textContent: '← Celá sada', onclick: () => go(null), 'data-key': 'back' }),
       h('h3', { tabIndex: -1 }, `Otázka ${i + 1}: ${kindName(q)}`),
       h('p', { className: 'error rest-errors', role: 'status', hidden: true }),
-      // A target or a record fills in the text, so it comes after them; by hand it comes first.
-      ...(q.type === 'globe' ? [...body, textField] : q.type === 'choice' ? [body[0], textField, ...body.slice(1)] : [...body.slice(0, 1), textField, ...body.slice(1)]),
+      ...parts,
       h('div', { className: 'field' }, h('label', { htmlFor: 'q-map' }, 'Mapa'), map, slot('map')),
       h('div', {}, h('label', { className: 'check' }, names, 'Nechat na glóbu názvy'), warning),
       h('div', { className: 'field' }, h('label', { htmlFor: 'q-explain' }, 'Vysvětlení po odpovědi (nepovinné)'), explain, slot('explain')),
@@ -503,7 +538,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
 
   // ---------- choice ----------
 
-  function choiceFields(q) {
+  function fillChoice(q) {
     const options = (q.options ??= [{ text: '' }, { text: '' }])
     const filled = options.some((o) => o.text?.trim())
     const list = records.find((x) => x.id === q.rec?.list)
@@ -545,21 +580,33 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
         many && h('button', { type: 'button', textContent: 'Jiná otázka', onclick: () => generate(), 'data-key': 'next' })))
     fill.ontoggle = () => { state.fill = fill.open }
 
+    return fill
+  }
+
+  /** "Show it on the globe" of one option or item: folded until asked for. */
+  function placeOf(q, o, i) {
+    const placed = Number.isFinite(o.lat)
+    const place = h('details', { className: 'place', open: state.place === i },
+      h('summary', {}, placed ? `Na glóbu: ${formatPoint(o)}` : 'Ukázat na glóbu (nepovinné)'))
+    const done = () => { state.place = null; save(); render() }
+    if (place.open) place.append(...[
+      search('Místo na glóbu', `op${i}`, (p) => { o.lat = p.lat; o.lon = p.lon; o.text ||= p.name; if (q.options) q.unmixed = true; done() }),
+      tapButton(`tap${i}`, 'Vybrat klepnutím na glóbus', ({ lat, lon }) => { o.lat = Math.round(lat * 100) / 100; o.lon = Math.round(lon * 100) / 100; done() }),
+      placed && h('button', { type: 'button', className: 'plain', textContent: 'Bez místa', onclick: () => { delete o.lat; delete o.lon; done() } }),
+    ].filter(Boolean))
+    place.querySelector('summary').onclick = (e) => { e.preventDefault(); state.place = state.place === i ? null : i; pick = null; render() }
+    return place
+  }
+
+  /** The options with the right one marked, of a choice question or of clues answered by options. */
+  function answerFields(q) {
+    const options = (q.options ??= [{ text: '' }, { text: '' }])
+    q.correct ??= 0
     const rows = options.map((o, i) => {
       const input = h('input', { type: 'text', value: o.text ?? '', maxLength: LIMITS.option, 'aria-label': `Možnost ${i + 1}`, placeholder: `Možnost ${i + 1}`, 'data-key': `o${i}` })
-      input.oninput = () => { o.text = input.value; q.unmixed = true; changed() }
+      input.oninput = () => { o.text = input.value; q.unmixed = true; warnAll(q); changed() }
       const radio = h('input', { type: 'radio', name: 'correct', checked: q.correct === i, 'aria-label': `Možnost ${i + 1} je správná`, 'data-key': `r${i}` })
-      radio.onchange = () => { q.correct = i; changed() }
-      const placed = Number.isFinite(o.lat)
-      const place = h('details', { className: 'place', open: state.place === i },
-        h('summary', {}, placed ? `Na glóbu: ${formatPoint(o)}` : 'Ukázat na glóbu (nepovinné)'))
-      const inside = () => [
-        search('Místo této možnosti', `op${i}`, (p) => { o.lat = p.lat; o.lon = p.lon; o.text ||= p.name; q.unmixed = true; state.place = null; save(); render() }),
-        tapButton(`tap${i}`, 'Vybrat klepnutím na glóbus', ({ lat, lon }) => { o.lat = Math.round(lat * 100) / 100; o.lon = Math.round(lon * 100) / 100; state.place = null; save(); render() }),
-        placed && h('button', { type: 'button', className: 'plain', textContent: 'Bez místa', onclick: () => { delete o.lat; delete o.lon; save(); render() } }),
-      ].filter(Boolean)
-      if (place.open) place.append(...inside())
-      place.querySelector('summary').onclick = (e) => { e.preventDefault(); state.place = state.place === i ? null : i; pick = null; render() }
+      radio.onchange = () => { q.correct = i; warnAll(q); changed() }
       return h('li', {},
         h('div', { className: 'option' }, h('label', { className: 'right', title: 'Správná odpověď' }, radio), input,
           h('button', {
@@ -573,16 +620,244 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
               render()
             },
           })),
-        place)
+        placeOf(q, o, i))
+    })
+    return h('fieldset', {}, h('legend', {}, 'Odpovědi'),
+      h('p', { className: 'hint' }, 'Správnou odpověď označit kolečkem vlevo. Po odchodu z otázky se možnosti zamíchají.'),
+      h('ol', { className: 'options' }, ...rows),
+      slot('options', 'correct'),
+      options.length < 6 && h('button', { type: 'button', className: 'plain', textContent: 'Přidat možnost', onclick: () => { options.push({ text: '' }); q.unmixed = true; save(); render() }, 'data-key': 'add-option' }))
+  }
+
+  /** Up, down and remove of one row of a list that has at least `min` rows. */
+  function rowButtons(what, i, n, min, move, drop) {
+    const button = (text, label, disabled, onclick, key) => h('button', { type: 'button', textContent: text, 'aria-label': `${label} ${what} ${i + 1}`, disabled, onclick, 'data-key': key })
+    return [
+      button('↑', 'Posunout nahoru', i === 0, () => move(i - 1), `${what}-up${i}`),
+      button('↓', 'Posunout dolů', i === n - 1, () => move(i + 1), `${what}-down${i}`),
+      button('✕', 'Odebrat', n <= min, drop, `${what}-drop${i}`),
+    ]
+  }
+
+  // ---------- order ----------
+
+  function orderFields(q, text) {
+    const n = q.correct.length
+    const fill = (made) => {
+      state.none = !made
+      if (made) {
+        take(q, made)
+        state.places = []
+        state.place = null
+      }
+      save()
+      render()
+    }
+    const fromList = () => listPicker(ORDER_LISTS, q.rec?.list, (l) => {
+      q.rec = { list: l.id, seed: 1 }
+      fill(orderFromRecord(l, { seed: 1 }))
+    })
+    const again = () => {
+      q.rec = { ...q.rec, seed: q.rec.seed + 1 }
+      fill(orderFromRecord(records.find((l) => l.id === q.rec.list), { seed: q.rec.seed }))
+    }
+    const fromPlaces = () => {
+      const places = (state.places ??= [])
+      const make = (by) => h('button', { type: 'button', textContent: by === 'lat' ? 'Od severu k jihu' : 'Od západu k východu', disabled: places.length < 3, 'data-key': `by-${by}`, onclick: () => fill(orderPlaces(places, by, { seed: 1 })) })
+      return h('div', { className: 'field' },
+        places.length ? h('div', { className: 'chips' }, ...places.map((p, i) => h('button', {
+          type: 'button', textContent: `${p.name} ✕`, 'aria-label': `Odebrat ${p.name}`, onclick: () => { places.splice(i, 1); state.none = false; render() },
+        }))) : h('p', { className: 'hint' }, 'Vybrat 3 až 6 míst a pak směr.'),
+        places.length < 6 && search('Přidat místo', 'order-place', (p) => {
+          if (!places.some((x) => x.name === p.name && x.kind === p.kind)) places.push(p)
+          state.none = false
+          render()
+          root.querySelector('[data-key="order-place"]')?.focus({ preventScroll: true })
+        }),
+        h('div', { className: 'chips' }, make('lat'), make('lon')))
+    }
+    const quick = [['record', 'Z rekordů'], ['places', 'Z míst na glóbu']]
+    const head = h('div', { className: 'field' },
+      h('b', {}, 'Vyplnit rychle'),
+      h('div', { className: 'chips' }, ...quick.map(([id, name]) => h('button', {
+        type: 'button', textContent: name, 'aria-pressed': state.quick === id, 'data-key': `quick-${id}`,
+        onclick: () => { state.quick = state.quick === id ? null : id; state.picking = false; state.none = false; render() },
+      }))),
+      state.quick === 'record' && fromList(),
+      state.quick === 'record' && q.rec && h('button', { type: 'button', className: 'plain', textContent: 'Jiné položky', onclick: again, 'data-key': 'other' }),
+      state.quick === 'places' && fromPlaces(),
+      state.none && h('p', { className: 'error', role: 'status' }, 'Z toho řadu sestavit nejde, hodnoty jsou moc blízko nebo nejisté. Zkusit jiný výběr.'))
+
+    const end = (key, label, placeholder) => {
+      const input = h('input', { type: 'text', id: `q-${key}`, value: q[key] ?? '', maxLength: LIMITS.end, placeholder, 'data-key': key })
+      input.oninput = () => {
+        q[key] = input.value
+        const from = q.from?.trim()
+        const to = q.to?.trim()
+        if (from && to && (!q.text?.trim() || q.text === q.auto)) q.text = q.auto = text.value = `Seřaď od „${from}“ po „${to}“.`
+        changed()
+      }
+      return h('div', { className: 'field' }, h('label', { htmlFor: input.id }, label), input, slot(key))
+    }
+
+    const change = (ordered) => {
+      mixOrder(q, ordered)
+      state.place = null
+      pick = null
+      save()
+      render()
+    }
+    const rows = inOrder(q).map((item, k) => {
+      const input = h('input', { type: 'text', value: item.text ?? '', maxLength: LIMITS.option, 'aria-label': `${k + 1}. položka`, placeholder: `${k + 1}. v pořadí`, 'data-key': `i${k}` })
+      input.oninput = () => { item.text = input.value; changed() }
+      const note = h('input', { type: 'text', value: item.note ?? '', maxLength: LIMITS.note, 'aria-label': `Údaj u ${k + 1}. položky`, placeholder: 'Údaj, třeba 6 671 km (nepovinné)', 'data-key': `n${k}` })
+      note.oninput = () => { item.note = note.value; changed() }
+      // Moving swaps places in `correct` only: where an item is stored still says nothing.
+      const move = (to) => {
+        ;[q.correct[k], q.correct[to]] = [q.correct[to], q.correct[k]]
+        state.place = null
+        save()
+        render()
+      }
+      return h('li', {},
+        h('div', { className: 'option' }, h('b', { className: 'rank' }, `${k + 1}.`), input),
+        note,
+        h('div', { className: 'moves' }, ...rowButtons('položku', k, n, 3, move, () => change(inOrder(q).filter((_, i) => i !== k)))),
+        placeOf(q, item, k))
     })
 
     return [
-      fill,
-      h('fieldset', {}, h('legend', {}, 'Odpovědi'),
-        h('p', { className: 'hint' }, 'Správnou odpověď označit kolečkem vlevo. Po odchodu z otázky se možnosti zamíchají.'),
+      head,
+      h('fieldset', {}, h('legend', {}, 'Položky ve správném pořadí'),
+        h('p', { className: 'hint' }, 'Žákům se pomíchají. Údaj se ukáže až po odpovědi.'),
+        end('from', 'Začátek řady (co je první)', 'nejdelší'),
         h('ol', { className: 'options' }, ...rows),
-        slot('options', 'correct'),
-        options.length < 6 && h('button', { type: 'button', className: 'plain', textContent: 'Přidat možnost', onclick: () => { options.push({ text: '' }); q.unmixed = true; save(); render() }, 'data-key': 'add-option' })),
+        end('to', 'Konec řady (co je poslední)', 'nejkratší'),
+        slot('items', 'correct'),
+        n < 6 && h('button', { type: 'button', className: 'plain', textContent: 'Přidat položku', onclick: () => change([...inOrder(q), { text: '' }]), 'data-key': 'add-item' })),
+    ]
+  }
+
+  // ---------- clues ----------
+
+  /** The name the pupil looks for: of the target, or of the right option. */
+  const answerName = (q) => (q.by === 'globe' ? q.target?.name : q.options?.[q.correct]?.text)
+
+  /** Warns under every clue that gives the answer away. */
+  function warnAll(q) {
+    if (q.type !== 'clues') return
+    for (const el of root.querySelectorAll('[data-clue]')) el.hidden = !tells(q.clues[+el.dataset.clue] ?? '', answerName(q))
+  }
+
+  function clueFields(q) {
+    const clues = (q.clues ??= ['', ''])
+    const switchTo = (by) => {
+      q.by = by
+      if (!q.text?.trim() || q.text === q.auto) q.text = q.auto = CLUE_TEXT[by]
+      if (by === 'choice') { q.options ??= [{ text: '' }, { text: '' }]; q.correct ??= 0 }
+      else { q.full ??= 100; q.zero ??= 1000 }
+      pick = null
+      state.place = null
+      save()
+      render()
+      look(q)
+    }
+    const how = h('div', { className: 'field', role: 'group', 'aria-label': 'Jak se odpovídá' },
+      h('b', {}, 'Jak se odpovídá'),
+      h('div', { className: 'chips' }, ...[['globe', 'Klepnutím na glóbus'], ['choice', 'Výběrem z možností']].map(([by, name]) =>
+        h('button', { type: 'button', textContent: name, 'aria-pressed': q.by === by, 'data-key': `by-${by}`, onclick: () => switchTo(by) }))),
+      slot('by'))
+
+    let answer
+    if (q.by === 'globe') {
+      const t = q.target && Number.isFinite(q.target.lat) ? q.target : null
+      tapTarget = ({ lat, lon }) => {
+        const made = fromPoint(Math.round(lat * 100) / 100, Math.round(lon * 100) / 100)
+        q.target = made.target
+        q.full = made.full
+        q.zero = made.zero
+        q.base = [made.full, made.zero]
+        save()
+        render()
+      }
+      answer = [
+        search('Správná odpověď', 'answer', (p) => {
+          const made = fromPlace(p)
+          take(q, { target: made.target, full: made.full, zero: made.zero, map: made.map })
+          q.answer = p
+          state.none = false
+          save()
+          render()
+          look(q)
+        }),
+        h('p', { className: 'hint' }, 'Nebo klepnout na glóbus.'),
+        h('p', { className: 'chosen', role: 'status' }, t ? `Cíl: ${t.name ?? formatPoint(t)}` : 'Cíl zatím není vybraný.'),
+        slot('target'),
+        tolerance(q, (v) => km(v), shapeOf(t)?.area ? 'Klepnutí dovnitř vyznačeného území má vždy plný počet bodů.' : '',
+          shapeOf(t)?.area ? ' od okraje' : shapeOf(t)?.river ? ' od řeky' : ''),
+      ]
+    } else {
+      answer = [
+        search('Správná odpověď ze seznamu míst', 'answer', (p) => {
+          const o = q.options[q.correct]
+          Object.assign(o, { text: p.name, lat: p.lat, lon: p.lon })
+          q.answer = p
+          q.unmixed = true
+          state.none = false
+          save()
+          render()
+        }),
+        answerFields(q),
+      ]
+    }
+
+    const suggest = async () => {
+      const name = answerName(q)?.trim()
+      const known = q.answer?.name === name ? q.answer : index.find((p) => p.name === name && (q.by !== 'globe' || p.kind === q.target.kind))
+      // cluesFor judges the shape of an area or the line of a river, not only the point.
+      try {
+        ;[areas, rivers] = await Promise.all([loadAreas(), riverPaths()])
+      } catch (e) {
+        console.error(e)
+        if (current() !== q || !root.isConnected) return
+        state.none = 'offline'
+        return render()
+      }
+      if (current() !== q || !root.isConnected) return
+      state.seed = (state.seed ?? 0) + 1
+      const made = known && cluesFor(known, { seed: state.seed, data: { ...app.data, areas, paths: rivers } })
+      state.none = made ? false : name ? 'none' : 'answer'
+      if (made) {
+        q.clues = [...made.clues]
+        if (!q.explain || q.explain === q.autoExplain) q.explain = q.autoExplain = made.explain ?? ''
+      }
+      save()
+      render()
+    }
+    const rows = clues.map((clue, i) => {
+      const area = h('textarea', { rows: 2, value: clue, maxLength: LIMITS.clue, 'aria-label': `Nápověda ${i + 1}`, placeholder: i === 0 ? 'Nejtěžší nápověda' : i === clues.length - 1 ? 'Nejlehčí nápověda' : `Nápověda ${i + 1}`, 'data-key': `c${i}` })
+      area.oninput = () => { q.clues[i] = area.value; warnAll(q); changed() }
+      const move = (to) => {
+        ;[q.clues[i], q.clues[to]] = [q.clues[to], q.clues[i]]
+        save()
+        render()
+      }
+      return h('li', {},
+        h('div', { className: 'option' }, h('b', { className: 'rank' }, `${i + 1}.`), area),
+        h('p', { className: 'warning', 'data-clue': i, hidden: !tells(clue, answerName(q)) }, 'Tahle nápověda prozrazuje název odpovědi.'),
+        h('div', { className: 'moves' }, ...rowButtons('nápovědu', i, clues.length, 2, move, () => { q.clues.splice(i, 1); save(); render() })))
+    })
+
+    return [
+      how,
+      ...answer,
+      h('fieldset', {}, h('legend', {}, 'Nápovědy od nejtěžší po nejlehčí'),
+        h('p', { className: 'hint' }, 'Žák je odkrývá po jedné odshora. Za každou další je méně bodů.'),
+        h('button', { type: 'button', textContent: 'Navrhnout nápovědy', onclick: suggest, 'data-key': 'suggest' }),
+        state.none && h('p', { className: 'error', role: 'status' }, state.none === 'offline' ? 'Nápovědy se teď nepodařilo připravit. Zkontrolovat připojení k internetu a zkusit to znovu.' : state.none === 'answer' ? 'Nejdřív vybrat správnou odpověď.' : 'K tomuhle místu aplikace dost nápověd neví. Napsat je ručně.'),
+        h('ol', { className: 'options' }, ...rows),
+        slot('clues'),
+        clues.length < 5 && h('button', { type: 'button', className: 'plain', textContent: 'Přidat nápovědu', onclick: () => { q.clues.push(''); save(); render() }, 'data-key': 'add-clue' })),
     ]
   }
 
@@ -655,9 +930,10 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
     const { globe, labels } = app
     const q = current()
     const marks = []
-    const shape = q?.type === 'globe' ? shapeOf(q.target) : null
-    if (q?.type === 'globe' && Number.isFinite(q.target?.lat)) marks.push({ ...q.target, name: q.target.name ?? 'cíl', ring: shape ? 0 : q.full })
-    if (q?.type === 'choice') q.options?.forEach((o, i) => { if (Number.isFinite(o.lat)) marks.push({ lat: o.lat, lon: o.lon, name: o.text || `Možnost ${i + 1}` }) })
+    const shape = onGlobe(q) ? shapeOf(q.target) : null
+    if (onGlobe(q) && Number.isFinite(q.target?.lat)) marks.push({ ...q.target, name: q.target.name ?? 'cíl', ring: shape ? 0 : q.full })
+    if (q?.type === 'order') inOrder(q).forEach((o, k) => { if (Number.isFinite(o.lat)) marks.push({ lat: o.lat, lon: o.lon, name: `${k + 1}. ${o.text}` }) })
+    if (byOptions(q)) q.options?.forEach((o, i) => { if (Number.isFinite(o.lat)) marks.push({ lat: o.lat, lon: o.lon, name: o.text || `Možnost ${i + 1}` }) })
     const size = 0.0006 + 0.012 * Math.min(1, globe.altitude)
     globe.setOverlay('tool', [
       ...(shape?.area ? areaFill(shape.area.polys, { color: SPOT }) : []),
@@ -680,7 +956,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
         const { apply } = pick
         pick = null
         apply(p)
-      } else if (q?.type === 'globe') tapTarget?.(p)
+      } else if (onGlobe(q)) tapTarget?.(p)
     },
     draw,
     stop() {

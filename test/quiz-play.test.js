@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { coordError, forgetRun, greatCircle, loadRun, placeLabels, plural, praise, pointsText, amountText, sentence, saveRun, secondsLeft } from '../src/quiz/play-logic.js'
+import {
+  amountText, coordError, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, praise, pointsText,
+  saveRun, secondsLeft, sentence,
+} from '../src/quiz/play-logic.js'
 
 test('the way between two places starts and ends at them and stays short across the date line', () => {
   const way = greatCircle({ lat: 0, lon: 170 }, { lat: 0, lon: -170 })
@@ -64,4 +67,33 @@ test('an angle has no space, a temperature does, and no sentence ends with two s
   assert.deepEqual([amountText(23, '°'), amountText(23, '°C'), amountText(5, 'km')], ['23°', '23 °C', '5 km'])
   assert.equal(sentence('Správně je: 30° s. š., 31° v. d.'), 'Správně je: 30° s. š., 31° v. d.')
   assert.equal(sentence('Správně je: 23°'), 'Správně je: 23°.')
+})
+
+test('moving an item keeps the others in order and stops at the ends', () => {
+  assert.deepEqual(moveItem([0, 1, 2, 3], 3, 1), [0, 3, 1, 2])
+  assert.deepEqual(moveItem([0, 1, 2], 0, -1), [0, 1, 2])
+  assert.deepEqual(moveItem([0, 1, 2], 1, 9), [0, 2, 1])
+})
+
+test('items in place are counted in Czech', () => {
+  assert.deepEqual([outOf(2, 4), outOf(3, 5)], ['2 ze 4', '3 z 5'])
+  assert.equal(inPlaceText(2, 4, true), '2 ze 4 jsou na svém místě.')
+  assert.equal(inPlaceText(0, 3, false), 'Žádná položka není na svém místě.')
+  assert.equal(inPlaceText(6, 6, true), 'Všechno je na svém místě (6 ze 6).')
+})
+
+test('points with few items in place, and items in place with no points, say why', () => {
+  assert.equal(inPlaceText(0, 4, true), 'Na svém místě není žádná, ale část pořadí sedí.')
+  assert.equal(inPlaceText(1, 4, true), 'Na svém místě je jen 1 ze 4, ale část pořadí sedí.')
+  assert.equal(inPlaceText(1, 4, false), 'Na svém místě je 1 ze 4, to je dobrý začátek. Na body to ještě nestačí.')
+  assert.equal(inPlaceText(0, 4, true, true), 'Na místě žádná, část pořadí sedí.')
+  assert.equal(inPlaceText(1, 4, false, true), '1 ze 4 na místě, na body to ještě nestačí.')
+})
+
+test('a saved run keeps how many clues were uncovered', () => {
+  const data = new Map()
+  const storage = () => ({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) })
+  const set = { title: 'a', questions: [{ id: 'x' }] }
+  saveRun(storage, set, 'solo', { phase: 'question', index: 0, set, clues: { x: 3 } })
+  assert.deepEqual(loadRun(storage, set, 'solo').state.clues, { x: 3 })
 })

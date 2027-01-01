@@ -4,7 +4,10 @@ import fs from 'node:fs'
 import { makeData, offsetAt } from '../src/data.js'
 import { bbox, contains } from '../src/geo.js'
 import { areaOf } from '../src/areas.js'
-import { grade, validateSet } from '../src/quiz/model.js'
+import { grade, publicQuestion, validateSet } from '../src/quiz/model.js'
+import { names } from '../src/quiz/make.js'
+import { places } from '../src/places.js'
+import records from '../src/records/index.js'
 import samples from '../src/quiz/samples.js'
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}.json`, import.meta.url)))
@@ -17,8 +20,8 @@ const inside = (target, lat, lon) => {
 const all = samples.flatMap((s) => s.questions)
 const the = (title, part) => samples.find((s) => s.title === title).questions.find((q) => q.text.includes(part))
 
-test('six sets of 8 to 10 questions that pass the check unchanged', () => {
-  assert.equal(samples.length, 6)
+test('seven sets of 8 to 10 questions that pass the check unchanged', () => {
+  assert.equal(samples.length, 7)
   for (const s of samples) {
     assert.ok(s.questions.length >= 8 && s.questions.length <= 10, s.title)
     const { set, errors } = validateSet(s)
@@ -28,20 +31,39 @@ test('six sets of 8 to 10 questions that pass the check unchanged', () => {
   }
 })
 
+const rightAnswer = (q) => {
+  if (q.type === 'order') return { order: q.correct }
+  if (q.target) return q.target
+  return q.options ? { option: q.correct } : { value: q.value }
+}
+const wrongAnswer = (q) => {
+  if (q.type === 'order') return { order: [...q.correct].reverse() }
+  if (q.target) return { lat: -q.target.lat - 40, lon: q.target.lon > 0 ? q.target.lon - 150 : q.target.lon + 150 }
+  return q.options ? { option: (q.correct + 1) % q.options.length } : { value: q.value + q.zero + 1 }
+}
+
 test('the right answer grades as correct and a far one does not', () => {
   for (const q of all) {
-    const right = q.type === 'globe' ? q.target : q.type === 'choice' ? { option: q.correct } : { value: q.value }
-    assert.ok(grade(q, right, { inside }).correct, q.text)
-    const wrong = q.type === 'globe' ? { lat: -q.target.lat - 40, lon: q.target.lon > 0 ? q.target.lon - 150 : q.target.lon + 150 }
-      : q.type === 'choice' ? { option: (q.correct + 1) % q.options.length } : { value: q.value + q.zero + 1 }
-    assert.equal(grade(q, wrong, { inside }).score, 0, q.text)
+    assert.ok(grade(q, rightAnswer(q), { inside }).correct, q.text)
+    assert.equal(grade(q, wrongAnswer(q), { inside }).score, 0, q.text)
+  }
+})
+
+test('ordered items do not arrive solved, and clues do not name the answer', () => {
+  for (const q of all.filter((x) => x.type === 'order')) {
+    assert.notDeepEqual(q.correct, q.items.map((_, i) => i), q.text)
+    for (let seed = 0; seed < 20; seed++) assert.notDeepEqual(publicQuestion(q, seed).items.map((x) => x.i), q.correct, q.text)
+  }
+  for (const q of all.filter((x) => x.type === 'clues')) {
+    const answer = q.target?.name ?? q.options[q.correct].text
+    for (const clue of q.clues) assert.ok(!names(clue, answer), `${answer}: ${clue}`)
   }
 })
 
 // The state under the point of each target on land; null means open water.
 const WHERE = {
   Egypt: 'Egypt', Madagaskar: 'Madagaskar', 'Kilimandžáro': 'Tanzanie', Atlas: 'Maroko', 'Sněžka': 'Česko', 'Praděd': 'Česko', 'Šumava': 'Česko', Brno: 'Česko',
-  Bajkal: 'Rusko', 'Grónsko': 'Grónsko', 'Mys Dobré naděje': undefined, 'Guinejský záliv': null, 'Mariánský příkop': null,
+  'Brazílie': 'Brazílie', Tokio: 'Japonsko', Bajkal: 'Rusko', 'Grónsko': 'Grónsko', 'Mys Dobré naděje': undefined, 'Guinejský záliv': null, 'Mariánský příkop': null,
 }
 test('targets lie in the expected country', () => {
   for (const q of all.filter((x) => x.target?.name)) {
@@ -70,13 +92,21 @@ test('no answer is given away by an earlier question of its set', () => {
   for (const set of samples) {
     let seen = ''
     for (const q of set.questions) {
-      if (q.type === 'number') assert.doesNotMatch(seen, new RegExp(`(?<![\\d,])${String(q.value).replace('.', ',')}(?![\\d]|,\\d)`), `${set.title}: ${q.text}`)
-      if (q.type === 'choice') assert.ok(!seen.includes(plain(q.options[q.correct].text)), `${set.title}: ${q.text}`)
-      seen += ` ${plain(q.text)} ${plain(q.explain)}`
+      const where = `${set.title}: ${q.text} ${q.clues?.[0] ?? ''}`
+      if (q.type === 'number') assert.doesNotMatch(seen, new RegExp(`(?<![\\d,])${String(q.value).replace('.', ',')}(?![\\d]|,\\d)`), where)
+      if (q.options) assert.ok(!seen.includes(plain(q.options[q.correct].text)), where)
+      if (q.type === 'clues' && q.target) assert.ok(!seen.includes(plain(q.target.name)), where)
+      for (const item of q.items ?? []) if (item.note) assert.ok(!seen.includes(plain(item.note)), `${where} ${item.note}`)
+      seen += ` ${plain([q.text, q.explain, ...(q.clues ?? []), ...(q.items ?? []).flatMap((i) => [i.text, i.note ?? ''])].join(' '))}`
     }
   }
 })
 
 test('the point where the equator meets the prime meridian is in the Atlantic', () => {
   assert.ok(inside({ name: 'Atlantský oceán', kind: 'ocean', lat: 28, lon: -43 }, 0, 0))
+})
+
+test('an option that is exactly the name of a place has its point', () => {
+  const known = new Set([...places, ...data.countries, ...records.flatMap((l) => l.items)].map((p) => p.name))
+  for (const q of all) for (const o of q.options ?? []) if (known.has(o.text)) assert.ok(Number.isFinite(o.lat) && Number.isFinite(o.lon), `${q.text}: ${o.text}`)
 })

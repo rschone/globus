@@ -1,11 +1,12 @@
 // Runs in the browser today and on a game server later: no DOM, no three.js.
 import { EARTH_RADIUS, normLon, toXYZ } from '../geo.js'
 
-export const TYPES = ['globe', 'choice', 'number']
+export const TYPES = ['globe', 'choice', 'number', 'order', 'clues']
 
 export const LIMITS = {
   questions: 40, title: 100, text: 200, explain: 300, option: 80, unit: 20, name: 100, map: 40,
   minOptions: 2, maxOptions: 6, minSeconds: 10, maxSeconds: 300,
+  minItems: 3, maxItems: 6, note: 40, end: 40, minClues: 2, maxClues: 5, clue: 160,
 }
 
 const ID = /^[A-Za-z0-9_-]{1,20}$/
@@ -25,8 +26,15 @@ export function blank(type) {
   const base = { id: newId(), type, text: '', map: null, names: false, explain: '', seconds: null }
   if (type === 'globe') return { ...base, target: { lat: 0, lon: 0 }, full: 100, zero: 1000 }
   if (type === 'choice') return { ...base, options: [{ text: '' }, { text: '' }], correct: 0 }
+  if (type === 'order') return { ...base, items: [{ text: '' }, { text: '' }, { text: '' }], correct: [0, 1, 2], from: '', to: '' }
+  if (type === 'clues') return { ...base, clues: ['', ''], by: 'globe', target: { lat: 0, lon: 0 }, full: 100, zero: 1000 }
   return { ...base, value: 0, unit: '', full: 0, zero: 10 }
 }
+
+/** What decides how a question is answered: its type, or `by` for clues. */
+export const answerType = (question) => (question?.type === 'clues' ? question.by : question?.type)
+
+const isPermutation = (v, n) => Array.isArray(v) && v.length === n && new Set(v).size === n && v.every((i) => Number.isInteger(i) && i >= 0 && i < n)
 
 /** A trimmed string of `min` to `max` characters, or undefined. */
 function str(v, max, min = 0) {
@@ -83,6 +91,44 @@ const checks = {
     if (unit === undefined) fail('unit', `Jednotka může mít nejvýš ${LIMITS.unit} znaků.`)
     else out.unit = unit
     tolerance(q, out, fail)
+  },
+  order(q, out, fail) {
+    for (const key of ['from', 'to']) {
+      out[key] = str(q[key], LIMITS.end, 1)
+      if (!out[key]) fail(key, `Popis obou konců řady musí mít 1 až ${LIMITS.end} znaků.`)
+    }
+    const list = q.items
+    if (!Array.isArray(list) || list.length < LIMITS.minItems || list.length > LIMITS.maxItems)
+      return fail('items', `Položek musí být ${LIMITS.minItems} až ${LIMITS.maxItems}.`)
+    const seen = new Set()
+    out.items = Array.from(list, (o) => {
+      const text = str(o?.text, LIMITS.option, 1)
+      if (!text) return fail('items', `Každá položka potřebuje text, nejvýš ${LIMITS.option} znaků.`)
+      const same = text.toLocaleLowerCase('cs').replace(/\s+/g, ' ')
+      if (seen.has(same)) fail('items', `Položka „${text}“ je tu dvakrát.`)
+      seen.add(same)
+      const item = { text }
+      const note = str(o.note ?? '', LIMITS.note)
+      if (note === undefined) fail('items', `Údaj u položky „${text}“ může mít nejvýš ${LIMITS.note} znaků.`)
+      else if (note) item.note = note
+      if (o.lat == null && o.lon == null) return item
+      if (!isLat(o.lat) || !isLon(o.lon)) return fail('items', `Místo u položky „${text}“ má souřadnice mimo rozsah.`)
+      return { ...item, lat: o.lat, lon: o.lon }
+    })
+    if (!isPermutation(q.correct, list.length)) fail('correct', 'Urči správné pořadí všech položek.')
+    else out.correct = [...q.correct]
+  },
+  clues(q, out, fail) {
+    const list = q.clues
+    if (!Array.isArray(list) || list.length < LIMITS.minClues || list.length > LIMITS.maxClues)
+      fail('clues', `Nápověd musí být ${LIMITS.minClues} až ${LIMITS.maxClues}.`)
+    else {
+      out.clues = Array.from(list, (c) => str(c, LIMITS.clue, 1))
+      if (!out.clues.every(Boolean)) fail('clues', `Každá nápověda musí mít 1 až ${LIMITS.clue} znaků.`)
+    }
+    if (q.by !== 'globe' && q.by !== 'choice') return fail('by', 'Vyber, jak se odpovídá: na glóbusu, nebo výběrem z možností.')
+    out.by = q.by
+    checks[q.by](q, out, fail)
   },
 }
 
@@ -158,13 +204,15 @@ export function parseNumber(text) {
 /** The answer reduced to the fields its question type takes, or null when it is not a usable answer. */
 export function cleanAnswer(question, answer) {
   if (!isObject(answer)) return null
-  if (question?.type === 'globe')
+  const type = answerType(question)
+  if (type === 'order') return isPermutation(answer.order, question.items.length) ? { order: [...answer.order] } : null
+  if (type === 'globe')
     return isLat(answer.lat) && isNumber(answer.lon) ? { lat: answer.lat, lon: normLon(answer.lon) } : null
-  if (question?.type === 'choice') {
+  if (type === 'choice') {
     const i = answer.option
     return Number.isInteger(i) && i >= 0 && i < question.options.length ? { option: i } : null
   }
-  if (question?.type === 'number') return isNumber(answer.value) ? { value: answer.value } : null
+  if (type === 'number') return isNumber(answer.value) ? { value: answer.value } : null
   return null
 }
 
@@ -184,7 +232,22 @@ function closeness(off, full, zero) {
 
 const scored = (score, more) => ({ score, correct: score === 1, ...more })
 
+// A random order gets about half of the pairs and one item right, so neither is worth anything.
+function gradeOrder(order, correct) {
+  const rank = []
+  correct.forEach((item, place) => { rank[item] = place })
+  let [good, total] = [0, 0]
+  for (let i = 0; i < order.length; i++)
+    for (let j = i + 1; j < order.length; j++) {
+      total++
+      if (rank[order[i]] < rank[order[j]]) good++
+    }
+  const right = order.filter((item, i) => item === correct[i]).length
+  return scored(Math.max(0, (2 * good - total) / total, (right - 1) / (order.length - 1)), { right })
+}
+
 /**
+ * `right` counts the items of an order on their own place.
  * `dLat`, `dLon` and `diff` are the answer minus the right one; `dLon` takes the shorter way round.
  * For a named target, `distance(target, lat, lon)` may give km to its area or river, 0 inside; `km` is then that.
  * Where it gives null or is missing, `km` is to the point, and `inside(target, lat, lon)` may still count a hit.
@@ -192,8 +255,10 @@ const scored = (score, more) => ({ score, correct: score === 1, ...more })
 export function grade(question, answer, { inside, distance } = {}) {
   const a = cleanAnswer(question, answer)
   if (!a) return scored(0)
-  if (question.type === 'choice') return scored(a.option === question.correct ? 1 : 0)
-  if (question.type === 'number') {
+  const type = answerType(question)
+  if (type === 'choice') return scored(a.option === question.correct ? 1 : 0)
+  if (type === 'order') return gradeOrder(a.order, question.correct)
+  if (type === 'number') {
     const diff = a.value - question.value
     return scored(closeness(Math.abs(diff), question.full, question.zero), { diff })
   }
@@ -208,12 +273,16 @@ export function grade(question, answer, { inside, distance } = {}) {
   return scored(hit ? 1 : closeness(km, question.full, question.zero), { ...off, inside: hit })
 }
 
-/** 0 to 1000. With `speed`, an answer at the very end of the time limit is worth half. */
-export function points(result, { ms, seconds, speed = false } = {}) {
+/**
+ * 0 to 1000. With `speed`, an answer at the very end of the time limit is worth half.
+ * `clues` {used, total}: an answer given with all clues uncovered is worth half.
+ */
+export function points(result, { ms, seconds, speed = false, clues } = {}) {
   let score = Number(result?.score)
   score = score > 0 ? Math.min(1, score) : 0
   const late = speed && seconds > 0 && ms > 0 ? Math.min(1, ms / (seconds * 1000)) : 0
-  return Math.round(1000 * score * (1 - late / 2))
+  const helped = clues?.total > 1 && clues.used > 1 ? Math.min(1, (clues.used - 1) / (clues.total - 1)) : 0
+  return Math.round(1000 * score * (1 - late / 2) * (1 - helped / 2))
 }
 
 /** A repeatable generator of numbers in [0, 1). `seed` is a number or a string. */
@@ -238,11 +307,22 @@ export function shuffled(list, seed) {
   return out
 }
 
+/** Items mixed by the seed, never already in the right order. */
+function mixed(items, correct, seed) {
+  const list = items.map((o, i) => ({ i, text: o.text }))
+  const solved = (out) => out.every((o, place) => o.i === correct[place])
+  let out = shuffled(list, seed)
+  for (let n = 1; solved(out) && n < 50; n++) out = shuffled(list, `${seed}:${n}`)
+  return solved(out) ? [...out.slice(1), out[0]] : out
+}
+
 /** What a pupil may see before the answer. Lists the fields it keeps, so a new field stays hidden by default. */
 export function publicQuestion(question, seed) {
   const { id, type, text, map, names, seconds } = question
   const out = { id, type, text, map, names, seconds }
   if (type === 'number') out.unit = question.unit
-  if (type === 'choice') out.options = shuffled(question.options.map((o, i) => ({ i, text: o.text })), seed)
+  if (type === 'order') Object.assign(out, { from: question.from, to: question.to, items: mixed(question.items, question.correct, seed) })
+  if (type === 'clues') Object.assign(out, { by: question.by, clueCount: question.clues.length })
+  if (answerType(question) === 'choice') out.options = shuffled(question.options.map((o, i) => ({ i, text: o.text })), seed)
   return out
 }

@@ -87,3 +87,15 @@ test('readHash takes only our own hash', () => {
   assert.equal(readHash({ hash: '#uloha=1abc' }), '1abc')
   for (const location of [{ hash: '' }, { hash: '#uloha=' }, { hash: '#jine=1' }, {}, undefined]) assert.equal(readHash(location), null)
 })
+
+test('order and clues survive a link', async (t) => {
+  const mixedSet = validateSet({ v: 1, title: 'Nové druhy', questions: Array.from({ length: 40 }, (_, i) => (i % 2
+    ? { id: `o${i}`, type: 'order', text: `Seřaď řeky ${i}.`, from: 'nejdelší', to: 'nejkratší', correct: [1, 3, 0, 2],
+      items: ['Labe', 'Nil', 'Vltava', 'Dunaj'].map((r) => ({ text: `${r} ${i}`, note: `${i * 100} km`, lat: 49.5 + i / 100, lon: 14.25 })) }
+    : { id: `k${i}`, type: 'clues', text: 'Kdo jsem?', by: i % 4 ? 'choice' : 'globe', clues: [`Pramením v horách ${i}.`, 'Teču přes několik států.', 'Ústím do Černého moře.'],
+      options: [{ text: 'Dunaj' }, { text: 'Nil' }], correct: 0, target: { name: 'Dunaj', kind: 'river', lat: 45.2, lon: 29.7 }, full: 50, zero: 500 })) }).set
+  const text = await encode(mixedSet)
+  assert.deepEqual(await decode(text), { set: mixedSet, errors: [] })
+  t.diagnostic(`40 order and clues questions: ${text.length} chars`)
+  assert.ok(text.length < 8000)
+})

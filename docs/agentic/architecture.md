@@ -151,4 +151,4 @@ Only currents and plate motion are map overlays. Other map content is painted by
 
 ## Tests
 
-`npm test` runs `test/*.test.js` in Node. They cover pure logic and data consistency (places, shapes, records, currents, plates, atlas maps, detail planning, tiles, docs links). Nothing tests the DOM or WebGL: check UI changes in a browser.
+`npm test` runs `test/*.test.js` in Node. They cover pure logic and data consistency (places, shapes, records, currents, plates, atlas maps, detail planning, tiles, question sets, docs links). Nothing tests the DOM or WebGL: check UI changes in a browser.

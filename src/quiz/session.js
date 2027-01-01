@@ -22,7 +22,7 @@ export function create({ set, mode = 'solo', players = [], seed = 1, speed = fal
   if (!list.length && mode === 'solo') list.push({ id: 'solo', name: '' })
   return {
     set: clone(set), mode, seed, speed: Boolean(speed), players: list,
-    phase: 'lobby', index: 0, startedAt: null, answers: {}, revealed: [], adjust: {},
+    phase: 'lobby', index: 0, startedAt: null, answers: {}, revealed: [], adjust: {}, clues: {},
   }
 }
 
@@ -30,7 +30,15 @@ const current = (state) => state.set.questions[state.index]
 const playing = (state) => state.players.filter((p) => !p.left)
 const answersTo = (state, id) => (Object.hasOwn(state.answers, id) ? state.answers[id] : {})
 const replacePlayer = (state, player) => ({ ...state, players: state.players.map((p) => (p.id === player.id ? player : p)) })
-const ask = (state, index, now) => ({ ...state, phase: 'question', index, startedAt: Number.isFinite(now) ? now : null })
+// A run saved before clues existed has no `clues`.
+const uncovered = (state, id) => (state.clues && Object.hasOwn(state.clues, id) ? state.clues[id] : 1)
+const uncover = (state, id, count) => ({ ...state.clues, [id]: count })
+
+function ask(state, index, now) {
+  const next = { ...state, phase: 'question', index, startedAt: Number.isFinite(now) ? now : null }
+  const q = state.set.questions[index]
+  return q.type === 'clues' ? { ...next, clues: uncover(state, q.id, 1) } : next
+}
 
 const events = {
   join(state, { player }) {
@@ -60,8 +68,15 @@ const events = {
     const ms = Number.isFinite(time) && state.startedAt !== null ? Math.max(0, time - state.startedAt) : null
     if (state.mode === 'live' && q.seconds && ms > q.seconds * 1000 + GRACE_MS) return state
     const result = grade(q, clean, { inside, distance })
-    const entry = { answer: clean, result, points: points(result, { ms, seconds: q.seconds, speed: state.speed }), ms }
+    const clues = q.type === 'clues' ? { used: uncovered(state, q.id), total: q.clues.length } : undefined
+    const entry = { answer: clean, result, points: points(result, { ms, seconds: q.seconds, speed: state.speed, clues }), ms }
+    if (clues) entry.clues = clues.used
     return { ...state, answers: { ...state.answers, [q.id]: { ...answersTo(state, q.id), [player]: entry } } }
+  },
+  clue(state) {
+    const q = current(state)
+    if (state.phase !== 'question' || q.type !== 'clues' || uncovered(state, q.id) >= q.clues.length) return state
+    return { ...state, clues: uncover(state, q.id, uncovered(state, q.id) + 1) }
   },
   reveal(state) {
     return state.phase === 'question' ? { ...state, phase: 'reveal', revealed: [...state.revealed, current(state).id] } : state
@@ -133,6 +148,7 @@ export function view(state, role, playerId) {
     endsAt: asked && q.seconds && state.startedAt !== null ? state.startedAt + q.seconds * 1000 : null,
     mine: !host && Object.hasOwn(given, playerId) ? given[playerId].answer : null,
     solution: null, answers: null, standings: null, summary: null,
+    clues: asked && q.type === 'clues' ? { texts: q.clues.slice(0, uncovered(state, q.id)), total: q.clues.length } : null,
   }
   if (phase === 'reveal') {
     out.solution = q

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LIMITS, TYPES, blank, grade, newId, parseNumber, points, publicQuestion, seeded, shuffled, validateSet } from '../src/quiz/model.js'
+import { LIMITS, TYPES, answerType, blank, cleanAnswer, grade, newId, parseNumber, points, publicQuestion, seeded, shuffled, validateSet } from '../src/quiz/model.js'
 
 const globe = (more) => ({ ...blank('globe'), id: 'g', text: 'Kde je Praha?', target: { lat: 50, lon: 14 }, full: 100, zero: 1000, ...more })
 const choice = (more) => ({ ...blank('choice'), id: 'c', text: 'Která?', options: [{ text: 'Sněžka', lat: 50.7, lon: 15.7 }, { text: 'Říp' }, { text: 'Praděd' }], correct: 0, ...more })
@@ -43,7 +43,7 @@ test('0 and 41 questions are refused, 40 pass', () => {
 
 test('each broken field is named with the index of its question', () => {
   const cases = [
-    [null, 'question'], [{ id: 'x', type: 'order', text: 'a' }, 'type'], [{ id: 'x', text: 'a' }, 'type'],
+    [null, 'question'], [{ id: 'x', type: 'pairs', text: 'a' }, 'type'], [{ id: 'x', text: 'a' }, 'type'],
     [globe({ id: undefined }), 'id'], [globe({ id: '__proto__' }), 'id'], [globe({ id: 'constructor' }), 'id'], [globe({ id: 5 }), 'id'],
     [globe({ text: '  ' }), 'text'], [globe({ text: 'a'.repeat(201) }), 'text'], [globe({ text: 7 }), 'text'],
     [globe({ explain: 'a'.repeat(301) }), 'explain'], [globe({ explain: 3 }), 'explain'],
@@ -78,7 +78,7 @@ test('markup stays as text', () => {
 
 test('blank gives each type, ids differ', () => {
   assert.deepEqual(TYPES.map((t) => blank(t).type), TYPES)
-  assert.throws(() => blank('order'))
+  assert.throws(() => blank('pairs'))
   assert.equal(new Set(Array.from({ length: 200 }, newId)).size, 200)
   assert.equal(LIMITS.questions, 40)
 })
@@ -143,7 +143,7 @@ test('a missing or malformed answer scores nothing', () => {
   const answers = [undefined, null, 5, 'x', [], {}, { lat: NaN, lon: 0 }, { lat: 95, lon: 0 }, { lat: 0, lon: Infinity }, { option: '0' }, { option: 9 }, { value: NaN }, { value: '1603' }]
   for (const question of [globe(), choice(), number()])
     for (const answer of answers) assert.deepEqual(grade(question, answer), { score: 0, correct: false })
-  assert.deepEqual(grade({ type: 'order' }, { option: 0 }), { score: 0, correct: false })
+  assert.deepEqual(grade({ type: 'pairs' }, { option: 0 }), { score: 0, correct: false })
 })
 
 test('points, with speed only when asked', () => {
@@ -185,4 +185,105 @@ test('shuffled options keep their original index, and the seed repeats the order
   assert.deepEqual(list, [1, 2, 3])
   const random = seeded(1)
   for (let i = 0; i < 100; i++) { const v = random(); assert.ok(v >= 0 && v < 1) }
+})
+
+const order = (more) => ({ ...blank('order'), id: 'o', text: 'Seřaď.', from: 'nejdelší', to: 'nejkratší',
+  items: [{ text: 'Labe', note: '1 154 km' }, { text: 'Nil', note: '6 671 km', lat: 30, lon: 31 }, { text: 'Vltava' }, { text: 'Dunaj' }], correct: [1, 3, 0, 2], ...more })
+const TEXTS = ['nápověda jedna', 'nápověda dvě', 'nápověda tři']
+const cluesGlobe = (more) => ({ ...globe(), id: 'kg', type: 'clues', by: 'globe', clues: TEXTS, ...more })
+const cluesChoice = (more) => ({ ...choice(), id: 'kc', type: 'clues', by: 'choice', clues: TEXTS, ...more })
+
+test('order and clues come back clean', () => {
+  const { set: out, errors } = validateSet(set(order({ junk: 1 }), cluesGlobe({ options: 'junk' }), cluesChoice({ target: 'junk' })))
+  assert.deepEqual(errors, [])
+  assert.deepEqual(out.questions[0].items, order().items)
+  assert.equal('junk' in out.questions[0], false)
+  assert.equal('options' in out.questions[1], false)
+  assert.equal('target' in out.questions[2], false)
+  assert.deepEqual(out.questions.map(answerType), ['order', 'globe', 'choice'])
+  assert.deepEqual(validateSet(out).set, out)
+  assert.equal('note' in validateSet(set(order({ items: [{ text: 'a', note: '' }, { text: 'b' }, { text: 'c' }], correct: [0, 1, 2] }))).set.questions[0].items[0], false)
+})
+
+test('each broken field of order and clues is named', () => {
+  const items = (n) => Array.from({ length: n }, (_, i) => ({ text: `${i}` }))
+  const three = (last) => order({ items: [...items(2), last], correct: [0, 1, 2] })
+  const cases = [
+    [order({ items: items(2), correct: [0, 1] }), 'items'], [order({ items: items(7), correct: [0, 1, 2, 3, 4, 5, 6] }), 'items'], [order({ items: 'abc' }), 'items'],
+    [three({ text: ' ' }), 'items'], [three(null), 'items'], [three({ text: '0' }), 'items'], [three({ text: 'a'.repeat(81) }), 'items'],
+    [three({ text: 'c', note: 'a'.repeat(41) }), 'items'], [three({ text: 'c', note: 5 }), 'items'], [three({ text: 'c', lat: 1 }), 'items'],
+    [order({ correct: [0, 1, 1, 2] }), 'correct'], [order({ correct: [0, 1, 2, 4] }), 'correct'], [order({ correct: [0, 1, 2] }), 'correct'],
+    [order({ correct: '0123' }), 'correct'], [order({ correct: ['0', '1', '2', '3'] }), 'correct'], [order({ correct: undefined }), 'correct'], [order({ correct: new Array(4) }), 'correct'],
+    [order({ from: '' }), 'from'], [order({ to: 'a'.repeat(41) }), 'to'], [order({ to: 3 }), 'to'],
+    [cluesGlobe({ clues: ['a'] }), 'clues'], [cluesGlobe({ clues: ['a', 'b', 'c', 'd', 'e', 'f'] }), 'clues'], [cluesGlobe({ clues: 'ab' }), 'clues'],
+    [cluesGlobe({ clues: ['a', ' '] }), 'clues'], [cluesGlobe({ clues: ['a', 'b'.repeat(161)] }), 'clues'], [cluesGlobe({ clues: ['a', 2] }), 'clues'],
+    [cluesGlobe({ by: 'number' }), 'by'], [cluesGlobe({ by: 'toString' }), 'by'], [cluesGlobe({ by: undefined }), 'by'],
+    [cluesGlobe({ target: null }), 'target'], [cluesGlobe({ zero: 1 }), 'zero'], [cluesChoice({ options: [{ text: 'a' }] }), 'options'], [cluesChoice({ correct: 9 }), 'correct'],
+  ]
+  for (const [question, field] of cases)
+    assert.deepEqual(validateSet(set(question)).errors.map((e) => [e.index, e.field]), [[0, field]], JSON.stringify(question))
+})
+
+test('order grading: right, one neighbour swap, reversed', () => {
+  assert.deepEqual(grade(order(), { order: [1, 3, 0, 2] }), { score: 1, correct: true, right: 4 })
+  const swap = grade(order(), { order: [3, 1, 0, 2] })
+  assert.ok(Math.abs(swap.score - 2 / 3) < 1e-12)
+  assert.deepEqual([swap.correct, swap.right], [false, 2])
+  assert.deepEqual(grade(order(), { order: [2, 0, 3, 1] }), { score: 0, correct: false, right: 0 })
+  const two = grade(order(), { order: [1, 2, 0, 3] })
+  assert.deepEqual([two.score, two.right], [1 / 3, 2])
+  assert.deepEqual([grade(order(), { order: [2, 3, 1, 0] }).score, grade(order(), { order: [2, 3, 1, 0] }).right], [0, 1])
+  const all = (list) => (list.length ? list.flatMap((x) => all(list.filter((y) => y !== x)).map((rest) => [x, ...rest])) : [[]])
+  const scores = all([0, 1, 2, 3]).map((o) => grade(order(), { order: o }).score)
+  assert.ok(scores.reduce((a, b) => a + b) / scores.length < 0.25)
+})
+
+test('anything but a full permutation is no answer', () => {
+  for (const bad of [[0, 1, 2, 2], [0, 1, 2, 4], [0, 1, 2], [0, 1, 2, 3, 4], '0123', ['0', '1', '2', '3'], new Array(4), null, undefined]) {
+    assert.equal(cleanAnswer(order(), { order: bad }), null, String(bad))
+    assert.deepEqual(grade(order(), { order: bad }), { score: 0, correct: false })
+  }
+})
+
+test('the shuffle never shows the right order, and repeats with its seed', () => {
+  const q = order({ items: [{ text: 'a', note: 'tajný údaj', lat: 1, lon: 2 }, { text: 'b' }, { text: 'c' }], correct: [2, 0, 1] })
+  const seen = new Set()
+  for (let seed = 0; seed < 2000; seed++) {
+    const out = publicQuestion(q, seed)
+    const shown = out.items.map((o) => o.i).join('')
+    assert.notEqual(shown, '201', `seed ${seed}`)
+    seen.add(shown)
+    for (const o of out.items) assert.equal(q.items[o.i].text, o.text)
+  }
+  assert.equal(seen.size, 5)
+  assert.deepEqual(publicQuestion(q, 7), publicQuestion(q, 7))
+  assert.deepEqual([publicQuestion(q, 1).from, publicQuestion(q, 1).to], ['nejdelší', 'nejkratší'])
+})
+
+test('clues are answered and graded as their kind', () => {
+  assert.equal(grade(cluesGlobe(), { lat: 50, lon: 14 }).score, 1)
+  assert.equal(grade(cluesGlobe(), { option: 0 }).score, 0)
+  assert.deepEqual(grade(cluesChoice(), { option: 0 }), grade(choice(), { option: 0 }))
+  assert.equal(cleanAnswer(cluesChoice(), { lat: 1, lon: 1 }), null)
+})
+
+test('publicQuestion of order and clues hides notes, places, answers and clue texts', () => {
+  for (const q of [order({ explain: 'protože' }), cluesGlobe({ explain: 'protože' }), cluesChoice({ explain: 'protože' })]) {
+    const out = publicQuestion(q, 3)
+    for (const key of keys(out)) assert.ok(!['note', 'target', 'correct', 'explain', 'full', 'zero', 'lat', 'lon', 'clues'].includes(key), `${q.type}: ${key}`)
+    assert.doesNotMatch(JSON.stringify(out), /protože|nápověda|671/)
+  }
+  assert.equal(publicQuestion(cluesChoice(), 1).clueCount, 3)
+  assert.equal(publicQuestion(cluesChoice(), 1).options.length, 3)
+  assert.equal(publicQuestion(cluesGlobe(), 1).by, 'globe')
+})
+
+test('points fall with the clues, together with speed', () => {
+  const full = { score: 1 }
+  assert.deepEqual([1, 2, 3].map((used) => points(full, { clues: { used, total: 3 } })), [1000, 750, 500])
+  assert.deepEqual([1, 2].map((used) => points(full, { clues: { used, total: 2 } })), [1000, 500])
+  assert.equal(points(full, { clues: { used: 3, total: 3 }, ms: 30000, seconds: 30, speed: true }), 250)
+  assert.equal(points({ score: 0.5 }, { clues: { used: 2, total: 5 } }), 438)
+  assert.equal(points(full, { clues: { used: 9, total: 3 } }), 500)
+  assert.equal(points(full, { clues: undefined }), 1000)
 })

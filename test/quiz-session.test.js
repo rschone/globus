@@ -167,3 +167,95 @@ test('the local channel sends states to listeners in order', () => {
   channel.close()
   assert.equal(seen.length, 3)
 })
+
+const TEXTS = ['stopa první', 'stopa druhá', 'stopa třetí']
+const newer = validateSet({ v: 1, title: 'Nové', questions: [
+  { id: 'k', type: 'clues', text: 'Co to je?', by: 'choice', clues: TEXTS, options: [{ text: 'Nil' }, { text: 'Labe' }], correct: 0 },
+  { id: 'o', type: 'order', text: 'Seřaď.', from: 'sever', to: 'jih', items: [{ text: 'a', note: 'údaj', lat: 3, lon: 4 }, { text: 'b' }, { text: 'c' }], correct: [2, 0, 1] },
+  { id: 'kg', type: 'clues', text: 'Kde to je?', by: 'globe', clues: TEXTS.slice(0, 2), target: { lat: 1, lon: 1 }, full: 10, zero: 20 },
+] }).set
+const clue = { type: 'clue' }
+const newGame = (mode = 'teams', more) => create({ set: newer, mode, players, seed: 5, ...more })
+const strings = (x, out = []) => {
+  if (typeof x === 'string') out.push(x)
+  else if (x && typeof x === 'object') for (const v of Object.values(x)) strings(v, out)
+  return out
+}
+
+test('a game with the new types in each mode stays plain JSON', () => {
+  for (const mode of MODES) {
+    let s = frozen(newGame(mode))
+    for (const e of [start, clue, answer('a', 0, 'k'), reveal, next, { type: 'answer', player: 'a', question: 'o', answer: { order: [2, 0, 1] } }, reveal, next,
+      { type: 'answer', player: 'b', question: 'kg', answer: { lat: 1, lon: 1 } }, reveal, next]) {
+      s = frozen(reduce(s, e, ctx))
+      assert.deepEqual(JSON.parse(JSON.stringify(s)), s)
+    }
+    assert.equal(s.phase, 'done')
+    assert.deepEqual(standings(s).map((r) => [r.id, r.points]), [['a', 1750], ['b', 1000]])
+  }
+})
+
+test('the clue event works only in a question with a clue left', () => {
+  const lobby = newGame()
+  assert.equal(reduce(lobby, clue, ctx), lobby)
+  let s = run(lobby, start)
+  assert.equal(s.clues.k, 1)
+  s = run(s, clue, clue)
+  assert.equal(s.clues.k, 3)
+  assert.equal(reduce(s, clue, ctx), s)
+  s = run(s, reveal)
+  assert.equal(reduce(s, clue, ctx), s)
+  s = run(s, next)
+  assert.equal(reduce(s, clue, ctx), s)
+  s = run(s, { type: 'end' })
+  assert.equal(reduce(s, clue, ctx), s)
+})
+
+test('an answer keeps the clue count of its own moment', () => {
+  let s = run(newGame(), start, answer('a', 0, 'k'), answer('b', 0, 'k'))
+  assert.equal(s.answers.k.a.points, 1000)
+  s = run(s, clue, clue)
+  assert.equal(s.answers.k.a.clues, 1)
+  s = run(s, answer('a', 0, 'k'), reveal)
+  assert.deepEqual([s.answers.k.a.clues, s.answers.k.a.points, s.answers.k.b.clues, s.answers.k.b.points], [3, 500, 1, 1000])
+  const slow = reduce(run(newGame('live', { speed: true, set: { ...newer, questions: [{ ...newer.questions[0], seconds: 30 }] } }), start, clue, clue),
+    answer('a', 0, 'k'), { ...ctx, now: NOW + 30000 })
+  assert.equal(slow.answers.k.a.points, 250)
+})
+
+test('covered clues, notes and places are in no view before the reveal', () => {
+  let s = run(newGame('live'), start)
+  for (let used = 1; used <= 3; used++) {
+    for (const [role, id] of [['host'], ['player', 'a']]) {
+      const v = view(s, role, id)
+      assert.deepEqual(v.clues, { texts: TEXTS.slice(0, used), total: 3 })
+      for (const text of TEXTS.slice(used)) assert.ok(!strings(v).some((x) => x.includes(text)), text)
+    }
+    s = run(s, clue)
+  }
+  const shown = view(run(newGame(), start, reveal), 'host')
+  assert.deepEqual(shown.solution.clues, TEXTS)
+  assert.deepEqual(shown.clues.texts, TEXTS.slice(0, 1))
+  const ordering = run(newGame(), start, reveal, next)
+  for (const role of ['host', 'player']) {
+    const v = view(ordering, role, 'a')
+    assert.equal(v.clues, null)
+    for (const key of keys(v)) assert.ok(!['note', 'lat', 'lon', 'correct'].includes(key), key)
+    assert.ok(!strings(v).includes('údaj'))
+  }
+  const ended = view(run(newGame(), start, { type: 'end' }), 'host')
+  assert.ok(!strings(ended).some((x) => x.startsWith('stopa')))
+})
+
+test('a run saved before clues existed goes on, and a saved count comes back', () => {
+  const { clues, ...old } = run(game(), start)
+  const s = run(old, answer('a', 0), reveal, next, clue)
+  assert.equal(s.phase, 'question')
+  assert.equal(s.answers.c.a.points, 1000)
+  assert.equal('clues' in s.answers.c.a, false)
+  const { clues: none, ...bare } = run(newGame(), start)
+  assert.equal(view(bare, 'host').clues.texts.length, 1)
+  assert.equal(reduce(bare, clue, ctx).clues.k, 2)
+  const saved = JSON.parse(JSON.stringify(run(newGame(), start, clue)))
+  assert.equal(view(saved, 'host').clues.texts.length, 2)
+})

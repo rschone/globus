@@ -40,9 +40,9 @@
 .questions .drop-after { box-shadow: 0 5px 0 var(--sun); }
 
 .add { display: grid; gap: 8px; }
-.kinds { display: grid; gap: 7px; }
-.build .kinds button { display: grid; gap: 2px; text-align: left; border: 2px solid var(--line); background: #fff; }
-.kinds span { font-weight: 450; font-size: .9rem; color: var(--muted); }
+.build .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.build .kinds button { display: grid; align-content: start; gap: 2px; padding: 8px; text-align: left; line-height: 1.2; overflow-wrap: anywhere; border: 2px solid var(--line); background: #fff; }
+.build .kinds span { font-weight: 450; font-size: .85rem; color: var(--muted); }
 
 .build .undo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--ink); color: #fff; border-radius: 10px; padding: 8px 8px 8px 14px; overflow-wrap: anywhere; }
 .build .undo button { background: var(--sun); color: var(--ink); }
@@ -67,3 +67,9 @@
 .build .place summary { font-weight: 450; color: var(--muted); }
 .place .field { margin-top: 4px; }
 .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+fieldset > .field, fieldset > button, fieldset > .hint, fieldset > .error { margin-bottom: 8px; }
+.options { margin-bottom: 8px; }
+.rank { min-width: 1.4rem; text-align: right; }
+.option textarea { flex: 1; min-width: 0; }
+.moves { display: flex; gap: 6px; justify-content: flex-end; }
+.build .moves button { min-width: 2.75rem; }

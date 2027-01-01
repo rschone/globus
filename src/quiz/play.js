@@ -4,12 +4,13 @@ import { Vector3 } from 'three'
 import { fitView, riverPaths } from '../data.js'
 import { h } from '../dom.js'
 import { areaFill, dot, line } from '../globe.js'
-import { formatPoint, km, toXYZ } from '../geo.js'
+import { EARTH_RADIUS, formatPoint, km, toXYZ } from '../geo.js'
 import place from '../tools/place.js'
 import { localChannel } from './channel.js'
-import { parseNumber } from './model.js'
+import { answerType, parseNumber, points } from './model.js'
 import {
-  amountText, coordError, forgetRun, greatCircle, loadRun, placeLabels, plural, pointsText, praise, saveRun, secondsLeft, sentence,
+  amountText, coordError, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, pointsText, praise,
+  saveRun, secondsLeft, sentence,
 } from './play-logic.js'
 import { measurer } from './reach.js'
 import { create, view } from './session.js'
@@ -58,7 +59,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   let areas
   let rivers
   /** What this screen holds and the game does not: the chosen team and the answer not yet confirmed. */
-  const ui = { team: null, pin: null, number: '', teams: [], shownAt: '', token: null, timeUp: false, fixing: false }
+  const ui = { team: null, pin: null, number: '', order: null, teams: [], shownAt: '', token: null, timeUp: false, fixing: false }
 
   const status = h('p', { className: 'qp-sr', role: 'status' })
   const screen = h('div', { className: 'qp-screen' })
@@ -140,7 +141,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   globe.on('move', placeCross)
   placeCross()
 
-  const asking = () => state?.phase === 'question' && state.set.questions[state.index].type === 'globe'
+  const asking = () => state?.phase === 'question' && answerType(state.set.questions[state.index]) === 'globe'
   const onClick = (p) => { if (asking()) putPin(p) }
   globe.on('click', onClick)
   const onKey = (e) => {
@@ -204,10 +205,17 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     document.querySelector(`[name=map][value="${CSS.escape(id)}"]`)?.click()
   }
   const clearGlobe = () => { globe.setOverlay('quiz'); writeMarks([]) }
+  /** An upright phone gives the room of the globe to a list being sorted. */
+  function shrinkGlobe(on) {
+    document.body.classList.toggle('qp-sorting', on)
+    // At once: a flight started now has to be measured on the new size.
+    globe.resize()
+  }
 
   function onQuestion(q) {
     ui.pin = null
     ui.number = ''
+    ui.order = null
     ui.timeUp = false
     ui.token = null
     clearGlobe()
@@ -215,6 +223,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     ui.fixing = false
     document.body.classList.toggle('qp-ask', !q.names)
     document.body.classList.toggle('qp-asking', true)
+    shrinkGlobe(q.type === 'order')
     setMap(q.map)
     setNames(!!q.names)
     // Back to the whole Earth, so that the last answer's view says nothing.
@@ -226,6 +235,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   async function onReveal(solution, options, tips) {
     const token = (ui.token = Symbol())
     document.body.classList.remove('qp-ask', 'qp-asking')
+    shrinkGlobe(false)
     clearGlobe()
     foldLegend(true)
     const marks = []
@@ -233,7 +243,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     const shown = []
     const see = (p) => shown.push([p.lon, p.lat])
 
-    if (solution.type === 'globe') {
+    if (answerType(solution) === 'globe') {
       const { target } = solution
       const area = target.name && target.kind ? areaOf(target, { ...app.data, areas }) : null
       if (area) {
@@ -263,7 +273,18 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       see(target)
       // The truth takes its room first, after the numbered markers, which sit on their points.
       pins.splice(pins.filter((p) => p.on).length, 0, { name: `✓ ${target.name ?? 'Správné místo'}`, lat: target.lat, lon: target.lon, color: RIGHT })
-    } else if (solution.type === 'choice') {
+    } else if (solution.type === 'order') {
+      // A small globe has room for the numbers only.
+      const narrow = stage.clientWidth < 600
+      for (const [pos, i] of solution.correct.entries()) {
+        const item = solution.items[i]
+        if (item.lat === undefined) continue
+        const text = item.text.length > 32 ? `${item.text.slice(0, 30).trimEnd()}…` : item.text
+        marks.push(...dot(item.lat, item.lon, RIGHT, 0.012))
+        pins.push({ name: narrow ? String(pos + 1) : `${pos + 1}. ${text}`, lat: item.lat, lon: item.lon, color: RIGHT, on: narrow })
+        see(item)
+      }
+    } else if (answerType(solution) === 'choice') {
       for (const [pos, { i }] of options.entries()) {
         const o = solution.options[i]
         if (o.lat === undefined) continue
@@ -290,8 +311,13 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         const side = Math.min(widest + 24, (r - l) * 0.26)
         return [l + side, t + 28, r - side, b - 28]
       })
-      const fit = fitView(shown, { ...frame, minAltitude: Math.max(frame.minAltitude, 0.06) })
-      const t = solution.type === 'globe' ? solution.target : null
+      // Closer in than this there is nothing to recognise: a lone place needs its continent, a target its surroundings.
+      const placed = (list) => list.filter((x) => x.lat !== undefined).length
+      const across = answerType(solution) === 'globe' ? 1000 : placed(solution.options ?? solution.items ?? []) === 1 ? 3500 : 0
+      const { clientWidth: W, clientHeight: H } = stage
+      const height = (across / (2 * Math.tan((globe.camera.fov * Math.PI) / 360) * EARTH_RADIUS)) * (H / Math.min(W, H))
+      const fit = fitView(shown, { ...frame, minAltitude: Math.max(frame.minAltitude, 0.06, Math.min(1, height / (globe.home - 1))) })
+      const t = answerType(solution) === 'globe' ? solution.target : null
       if (fit.fits || !t) globe.flyTo(fit.lat, fit.lon, fit.fits ? fit.altitude : 1)
       else {
         const way = tips.length === 1 ? greatCircle(tips[0].answer, t) : null
@@ -330,14 +356,168 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     }))
   }
 
+  /* ---------------- ordering ---------------- */
+
+  const endLabel = (mark, side, text) => h('p', { className: 'qp-end' },
+    h('span', { 'aria-hidden': 'true' }, `${mark} `), h('span', { className: 'qp-sr' }, `${side}: `), text)
+
+  /** The list a pupil sorts. It changes in place, so that focus and a running drag survive a move. */
+  function orderList(q) {
+    const texts = new Map(q.items.map((x) => [x.i, x.text]))
+    const order = () => ui.order ?? q.items.map((x) => x.i)
+    const list = h('ol', { 'aria-label': `Pořadí: nahoře ${q.from}, dole ${q.to}` })
+    const rows = new Map()
+    const placeName = (pos) => outOf(`${pos + 1}. místo`, q.items.length)
+    const label = () => order().forEach((i, pos) => {
+      const row = rows.get(i)
+      row.pos.textContent = `${pos + 1}.`
+      row.grip.setAttribute('aria-label', `${texts.get(i)}, ${placeName(pos)}. Posuň šipkami nahoru a dolů, nebo přetáhni.`)
+      row.up.setAttribute('aria-disabled', String(pos === 0))
+      row.down.setAttribute('aria-disabled', String(pos === q.items.length - 1))
+    })
+    const say = (i) => {
+      const pos = order().indexOf(i)
+      const end = pos === 0 ? `, ${q.from}` : pos === q.items.length - 1 ? `, ${q.to}` : ''
+      status.textContent = `${texts.get(i)}: ${placeName(pos)}${end}.`
+    }
+    /** Puts the other rows around the moved one, which itself never leaves the page. */
+    const place = (i, to) => {
+      const from = order().indexOf(i)
+      const next = moveItem(order(), from, to)
+      const at = next.indexOf(i)
+      if (at === from) return false
+      ui.order = next
+      const el = rows.get(i).el
+      for (const j of next.slice(0, at)) list.insertBefore(rows.get(j).el, el)
+      for (const j of next.slice(at + 1)) list.append(rows.get(j).el)
+      label()
+      return true
+    }
+    const step = (i, by, control) => {
+      if (!place(i, order().indexOf(i) + by)) return
+      control.focus({ preventScroll: true })
+      control.scrollIntoView({ block: 'nearest' })
+      say(i)
+    }
+    const drag = (i, e) => {
+      const row = rows.get(i)
+      // A finger drags by the handle only, elsewhere on the row it scrolls the panel.
+      const grabbed = row.grip.contains(e.target) || (e.pointerType === 'mouse' && !e.target.closest('button'))
+      if (e.button !== 0 || !grabbed) return
+      e.preventDefault()
+      row.grip.focus({ preventScroll: true })
+      row.el.classList.add('qp-dragging')
+      const pane = root.closest('#panel') ?? root
+      let moved = false
+      const end = (ev) => {
+        if (ev.pointerId !== e.pointerId) return
+        removeEventListener('pointermove', move)
+        removeEventListener('pointerup', end)
+        removeEventListener('pointercancel', end)
+        row.el.classList.remove('qp-dragging')
+        if (moved) say(i)
+      }
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return
+        if (!list.isConnected) return end(ev)
+        ev.preventDefault()
+        const r = pane.getBoundingClientRect()
+        // The panel follows only when the end of the list the pupil is heading for is out of sight.
+        const all = list.getBoundingClientRect()
+        if (ev.clientY > r.bottom - 90 && all.bottom > r.bottom - 60) pane.scrollTop += 10
+        else if (ev.clientY < r.top + 40 && all.top < r.top) pane.scrollTop -= 10
+        const others = order().filter((j) => j !== i).map((j) => rows.get(j).el.getBoundingClientRect())
+        if (place(i, others.filter((o) => o.top + o.height / 2 < ev.clientY).length)) moved = true
+      }
+      addEventListener('pointermove', move, { passive: false })
+      addEventListener('pointerup', end)
+      addEventListener('pointercancel', end)
+    }
+    for (const { i, text } of q.items) {
+      const grip = button('≡', null, { className: 'qp-grip', 'data-key': `g${i}` })
+      grip.onkeydown = (e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+        e.preventDefault()
+        step(i, e.key === 'ArrowUp' ? -1 : 1, grip)
+      }
+      const arrow = (by, sign, word) => {
+        const el = button(sign, () => step(i, by, el), { className: 'qp-move', 'data-key': `m${i}${by}`, 'aria-label': `Posunout ${word}: ${text}` })
+        return el
+      }
+      const pos = h('span', { className: 'qp-pos', 'aria-hidden': 'true' })
+      const up = arrow(-1, '▲', 'výš')
+      const down = arrow(1, '▼', 'níž')
+      const el = h('li', {}, grip, pos, h('span', { className: 'qp-item' }, text), up, down)
+      el.onpointerdown = (e) => drag(i, e)
+      rows.set(i, { el, grip, pos, up, down })
+    }
+    list.append(...order().map((i) => rows.get(i).el))
+    label()
+    return h('div', { className: 'qp-order' }, endLabel('▲', 'Nahoře', q.from), list, endLabel('▼', 'Dole', q.to))
+  }
+
+  /** The right order with the values. `given` is this pupil's order, `who` the teams that had an item in place. */
+  function orderResult(q, { given, who } = {}) {
+    const rows = q.correct.map((i, pos) => {
+      const item = q.items[i]
+      const mine = given?.indexOf(i)
+      const right = mine === pos
+      const had = who?.(pos, i)
+      return h('li', { className: given ? (right ? 'right' : 'wrong') : '' },
+        h('span', { className: 'qp-pos' }, `${pos + 1}.`),
+        h('span', { className: 'qp-item' }, h('b', {}, item.text), item.note && h('span', { className: 'qp-note' }, item.note)),
+        given && h('span', { className: 'qp-mine' }, right ? '✓ Na svém místě' : `✗ U tebe ${mine + 1}.`),
+        had?.length ? h('span', { className: 'qp-who' }, '✓', h('span', { className: 'qp-sr' }, 'Na svém místě:'),
+          ...had.flatMap((id) => [badge(id), h('span', { className: 'qp-sr' }, ui.teams[teamIndex(id)].name)])) : null)
+    })
+    return h('div', { className: 'qp-order' }, endLabel('▲', 'Nahoře', q.from), h('ol', { className: 'qp-sorted', 'aria-label': 'Správné pořadí' }, ...rows), endLabel('▼', 'Dole', q.to))
+  }
+
+  /* ---------------- clues ---------------- */
+
+  const clueList = (texts) => h('ol', { className: 'qp-clues', 'aria-label': 'Nápovědy' }, ...texts.map((text, k) =>
+    h('li', { tabIndex: -1 }, h('b', {}, `Nápověda ${k + 1}: `), text)))
+
+  /** The uncovered clues and the way to the next one, which is the host's to take. */
+  function cluesAsk(v) {
+    if (v.question.type !== 'clues') return null
+    const { texts, total } = v.clues
+    const used = texts.length
+    const worth = (n) => points({ score: 1 }, { clues: { used: n, total } }).toLocaleString('cs')
+    const more = () => {
+      channel.send({ type: 'clue' })
+      const added = screen.querySelectorAll('.qp-clues li')[used]
+      status.textContent = added?.textContent ?? ''
+      // With the last clue out the button is gone: focus goes to what it brought.
+      if (!screen.querySelector('[data-key="clue"]')) added?.focus({ preventScroll: true })
+      added?.scrollIntoView({ block: 'nearest' })
+    }
+    const cost = mode === 'teams'
+      ? `Kdo odpoví teď, může získat nejvýš ${worth(used)} bodů, po další nápovědě ${worth(used + 1)}.`
+      : `S další nápovědou získáš nejvýš ${worth(used + 1)} bodů místo ${worth(used)}.`
+    return h('section', { className: 'qp-hints' },
+      clueList(texts),
+      used < total && button('Další nápověda', more, { className: 'qp-second', 'data-key': 'clue' }),
+      used < total && h('p', { className: 'qp-hint' }, cost))
+  }
+
   /** The player's part of a question: everything needed to answer, and nothing else. A phone would show just this. */
   function playerAsk(v, send) {
     const q = v.question
     confirm = pinChanged = null
-    if (q.type === 'choice') return [tiles(v, { onPick: (i) => send({ option: i }) })]
+    const by = answerType(q)
+    if (by === 'choice') return [tiles(v, { onPick: (i) => send({ option: i }) })]
+    if (by === 'order') {
+      confirm = () => send({ order: ui.order ?? q.items.map((x) => x.i) })
+      return [
+        h('p', { className: 'qp-hint qp-sort-hint' }, 'Seřaď položky: přetáhni je, nebo použij šipky.'),
+        orderList(q),
+        h('div', { className: 'qp-actions' }, button('Potvrdit pořadí', () => confirm(), { className: 'qp-main', 'data-key': 'ok' })),
+      ]
+    }
     const ok = h('button', { type: 'submit', className: 'qp-main', textContent: 'Potvrdit' })
     const error = h('p', { className: 'error', role: 'alert', hidden: true })
-    if (q.type === 'globe') {
+    if (by === 'globe') {
       ok.disabled = !ui.pin
       const hint = h('p', { className: 'qp-hint' })
       pinChanged = () => {
@@ -372,13 +552,17 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   }
 
   /** The lines that say how close one answer was. */
-  function verdict(solution, { answer, result }) {
-    if (solution.type === 'number') {
+  function verdict(solution, entry) {
+    const { answer, result } = entry
+    if (solution.type === 'order') return [inPlaceText(result.right, solution.items.length, result.score > 0)]
+    const clues = solution.type === 'clues' ? [`Nápovědy při odpovědi: ${outOf(entry.clues, solution.clues.length)}.`] : []
+    const by = answerType(solution)
+    if (by === 'number') {
       const d = Math.abs(result.diff)
       const off = d ? `o ${amountText(d, solution.unit)} ${result.diff > 0 ? 'víc' : 'méně'}, než je správně.` : 'přesně!'
       return [`Tip ${amountText(answer.value, solution.unit)}, ${off}`]
     }
-    if (solution.type === 'choice') return [`Volba: ${solution.options[answer.option].text}`]
+    if (by === 'choice') return [`Volba: ${solution.options[answer.option].text}`, ...clues]
     const measured = measure(solution.target, answer)
     const river = solution.target.kind === 'river'
     const away = result.km < 1 ? 'méně než 1 km' : km(result.km)
@@ -386,15 +570,19 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     const where = !measured ? 'vedle' : river ? 'od řeky' : 'od okraje'
     const first = result.km === 0 && measured ? `Trefa, značka je ${river ? 'na řece' : 'uvnitř'}.`
       : `${alone ? 'Jsi ' : ''}${away} ${where}${measured && result.correct ? ', to je za plný počet' : ''}.`
-    if (solution.target.name) return [first]
+    if (solution.target.name) return [first, ...clues]
     const error = coordError(answer, solution.target)
     // A team's row on the wall has little room.
-    return alone ? [first, `Zeměpisná šířka: ${error.lat}.`, `Zeměpisná délka: ${error.lon}.`]
-      : [first, `Šířka ${error.lat}, délka ${error.lon}.`]
+    return alone ? [first, `Zeměpisná šířka: ${error.lat}.`, `Zeměpisná délka: ${error.lon}.`, ...clues]
+      : [first, `Šířka ${error.lat}, délka ${error.lon}.`, ...clues]
   }
 
-  const truth = (q) => q.type === 'globe' ? (q.target.name ?? formatPoint(q.target))
-    : q.type === 'choice' ? q.options[q.correct].text : amountText(q.value, q.unit)
+  const truth = (q) => {
+    const by = answerType(q)
+    if (by === 'order') return q.correct.map((i, pos) => `${pos + 1}. ${q.items[i].text}`).join(', ')
+    if (by === 'globe') return q.target.name ?? formatPoint(q.target)
+    return by === 'choice' ? q.options[q.correct].text : amountText(q.value, q.unit)
+  }
 
   /** The player's part of a result. */
   function playerReveal(v, entry) {
@@ -408,7 +596,9 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         h('strong', {}, h('span', { 'aria-hidden': 'true' }, `${said.mark} `), head),
         ...lines.map((l) => h('p', {}, l)),
         entry?.points > 0 && h('p', { className: 'qp-points' }, `+ ${pointsText(entry.points)}`)),
-      q.type === 'choice' ? tiles(v, { solution: q, chosen: entry?.answer.option }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
+      q.type === 'order' ? orderResult(q, { given: entry?.answer.order })
+        : answerType(q) === 'choice' ? tiles(v, { solution: q, chosen: entry?.answer.option }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
+      q.type === 'clues' && clueList(q.clues),
       q.explain && h('p', { className: 'qp-explain' }, q.explain),
     ]
   }
@@ -431,6 +621,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       ui.team = id
       ui.pin = null
       ui.number = ''
+      ui.order = null
       globe.setOverlay('quiz')
       render()
       screen.querySelector('.qp-turn')?.focus({ preventScroll: true })
@@ -440,6 +631,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       const team = ui.team
       ui.pin = null
       ui.number = ''
+      // The next team must not see how this one sorted.
+      ui.order = null
       globe.setOverlay('quiz')
       // Chosen before sending, which draws the screen again.
       ui.team = ids.map((_, k) => ids[(ids.indexOf(team) + 1 + k) % ids.length]).find((id) => id !== team && !v.answered.includes(id)) ?? team
@@ -453,6 +646,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       top(`Otázka ${v.index + 1} z ${v.total}`, v.index, v.total),
       heading(v),
       clock(v),
+      cluesAsk(v),
       h('div', { className: 'qp-chips', role: 'group', 'aria-label': 'Který tým odpovídá' }, ...v.players.map((p) => {
         const done = v.answered.includes(p.id)
         return h('button', { type: 'button', className: 'qp-chip', 'aria-pressed': p.id === ui.team, onclick: () => pick(p.id), 'data-key': `t${p.id}` },
@@ -474,8 +668,13 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     // One list holds the standings and what each team answered, so that it all fits on the wall.
     const row = (r) => {
       const entry = v.answers[r.id]
-      const said = !entry ? ['Bez odpovědi.'] : q.type === 'choice' ? [praise(entry.result.score).team, q.options[entry.answer.option].text]
-        : [praise(entry.result.score).team, ...verdict(q, entry)]
+      // The tiles above already name the choices.
+      const lines = !entry ? [] : answerType(q) !== 'choice' ? verdict(q, entry) : [q.options[entry.answer.option].text, ...verdict(q, entry).slice(1)]
+      // Ordering and clues show a long answer above: their rows stay short, so that all teams fit on the wall.
+      const said = !entry ? ['Bez odpovědi.']
+        : q.type === 'order' ? [inPlaceText(entry.result.right, q.items.length, entry.result.score > 0, true)]
+          : q.type === 'clues' ? [praise(entry.result.score).team, ...lines.slice(0, -1), `Nápovědy: ${outOf(entry.clues, q.clues.length)}.`]
+            : [praise(entry.result.score).team, ...lines]
       return h('li', {},
         h('span', { className: 'qp-place' }, `${r.place}.`),
         badge(r.id),
@@ -486,9 +685,11 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     return [
       top(`Otázka ${v.index + 1} z ${v.total}`, v.index + 1, v.total),
       heading(v),
-      q.type === 'choice' ? tiles(v, { solution: q, who: chose }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
+      q.type === 'order' ? orderResult(q, { who: (pos, i) => v.players.filter((p) => v.answers[p.id]?.answer.order[pos] === i).map((p) => p.id) })
+        : answerType(q) === 'choice' ? tiles(v, { solution: q, who: chose }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
+      q.type === 'clues' && clueList(q.clues),
       q.explain && h('p', { className: 'qp-explain' }, q.explain),
-      h('ol', { className: 'qp-standings', 'aria-label': 'Pořadí' }, ...v.standings.map(row)),
+      h('ol', { className: `qp-standings${q.type === 'order' || q.type === 'clues' ? ' qp-compact' : ''}`, 'aria-label': 'Pořadí' }, ...v.standings.map(row)),
       h('div', { className: 'qp-actions' },
         button(v.index + 1 < v.total ? 'Další otázka' : 'Konečné pořadí', () => channel.send({ type: 'next' }), { className: 'qp-main', 'data-key': 'next' }),
         button(ui.fixing ? 'Hotovo' : 'Upravit body', () => { ui.fixing = !ui.fixing; render() }, { className: 'qp-second', 'data-key': 'fix', 'aria-expanded': ui.fixing })),
@@ -535,7 +736,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         channel.send({ type: 'answer', player: SOLO, question: v.question.id, answer, at: Date.now() })
         channel.send({ type: 'reveal' })
       }
-      show(top(`Otázka ${v.index + 1} z ${v.total}`, v.index, v.total), heading(v), clock(v), ...playerAsk(v, send))
+      show(top(`Otázka ${v.index + 1} z ${v.total}`, v.index, v.total), heading(v), clock(v), cluesAsk(v), ...playerAsk(v, send))
     } else {
       confirm = pinChanged = null
       show(top(`Otázka ${v.index + 1} z ${v.total}`, v.index + 1, v.total), heading(v), ...playerReveal(v, v.answers[SOLO]),
@@ -564,6 +765,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     }
     if (changed && state.phase === 'done') {
       document.body.classList.remove('qp-ask', 'qp-asking')
+      shrinkGlobe(false)
       foldLegend(false)
       ui.token = null
       clearGlobe()
@@ -587,7 +789,9 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     if (mode === 'teams') return
     // Whatever was ready when the time ran out still counts.
     const value = parseNumber(ui.number)
-    const answer = q.type === 'globe' ? ui.pin : q.type === 'number' && value !== null ? { value } : null
+    const by = answerType(q)
+    // A list nobody has touched is not an answer.
+    const answer = by === 'globe' ? ui.pin : by === 'order' ? ui.order && { order: ui.order } : by === 'number' && value !== null ? { value } : null
     if (answer) channel.send({ type: 'answer', player: SOLO, question: q.id, answer, at: Date.now() })
     channel.send({ type: 'reveal' })
   }
@@ -694,6 +898,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     box.remove()
     for (const el of covered) el.classList.remove('qp-off')
     document.body.classList.remove('qp-run', 'qp-solo', 'qp-teams', 'qp-ask', 'qp-asking')
+    shrinkGlobe(false)
     setMap(before.map)
     setNames(before.names)
   }

@@ -90,6 +90,14 @@ body.qp-run #panel { padding-bottom: 0; }
   :root:has(> body.qp-teams) { font-size: calc(clamp(17px, 8px + min(.625vw, 1vh), 30px) * var(--zoom, 1) * 1.15); }
   body.qp-teams .qp-screen { gap: 10px; }
   body.qp-teams .qp-hint { font-size: 1rem; }
+  body.qp-teams .qp-order, body.qp-teams .qp-order ol { gap: 3px; }
+  body.qp-teams .qp-order li { padding: 1px 4px; }
+  body.qp-teams .qp-order .qp-sorted li { padding: 2px 10px; }
+  body.qp-teams .qp-note { display: inline; margin-left: .6em; }
+  body.qp-teams .qp-clues { gap: 3px; }
+  body.qp-teams .qp-clues li { padding: 4px 10px; font-size: .92rem; }
+  body.qp-teams .qp-standings.qp-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.qp-teams .qp-compact li { gap: 2px 6px; padding: 4px 8px; font-size: .92rem; }
 }
 @media (min-width: 1600px) and (min-height: 900px) {
   :root:has(> body.qp-teams) { font-size: calc(clamp(17px, 8px + min(.625vw, 1vh), 30px) * var(--zoom, 1) * 1.38); }
@@ -101,6 +109,17 @@ body.qp-run #panel { padding-bottom: 0; }
   .qp-tiles.long { grid-template-columns: minmax(0, 1fr); }
   .qp-question.long { font-size: 1.05rem; }
   .qp-tile { min-height: 3.2rem; font-size: 1rem; padding: 6px 8px; }
+}
+
+/* Sorting needs the list, not the globe. */
+@media (max-width: 800px) and (orientation: portrait) {
+  body.qp-run.qp-sorting { grid-template-rows: minmax(0, 1fr) minmax(0, 4fr); }
+  body.qp-sorting :is(#view, #rose, #scale, #legend, #mapbar, #labels) { display: none !important; }
+  body.qp-sorting .qp-sort-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body.qp-sorting .qp-screen, body.qp-sorting .qp-answer { gap: 6px; }
+  body.qp-sorting .qp-order, body.qp-sorting .qp-order ol { gap: 3px; }
+  body.qp-sorting .qp-order li { gap: 2px 4px; padding: 1px 2px; }
+  body.qp-sorting .qp-actions { padding-block: 4px 6px; }
 }
 
 /* On the globe. Nothing that could give the answer away stays while a question is open. */
@@ -116,3 +135,28 @@ body.qp-run #turn-hint { display: none; }
   filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
 body.qp-asking #stage canvas:focus-visible ~ .qp-cross { display: block; }
 @media (prefers-reduced-motion: reduce) { .qp * { transition: none !important; } button.qp-tile:active { transform: none; } }
+
+/* Sorting. The handle alone takes the finger's drag, so that the rest of the row still scrolls. */
+.qp-order { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.qp-order ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.qp-end { font-weight: 800; color: var(--muted); overflow-wrap: anywhere; }
+.qp-order li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px; border: 2px solid var(--line); border-radius: 12px; background: var(--tint); }
+.qp-order li.qp-dragging { border-color: var(--ink); background: #fff; box-shadow: 0 3px 10px #0004; }
+.qp-grip, .qp-move { flex: none; width: 44px; height: 44px; border: 0; border-radius: 8px; background: #fff; font-weight: 800; }
+.qp .qp-grip { touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; font-size: 1.4rem; }
+.qp-move[aria-disabled=true] { opacity: .35; cursor: default; }
+.qp-pos { flex: none; min-width: 2ch; font-weight: 800; font-variant-numeric: tabular-nums; }
+.qp-item { flex: 1; min-width: 0; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; hyphens: auto; }
+.qp-order .qp-sorted li { padding: 6px 10px; }
+.qp-order .qp-sorted li.right { border-color: #0f7a34; background: #e4f4e8; }
+.qp-order .qp-sorted li.wrong { border-style: dashed; border-color: #4d6078; background: #fff; }
+.qp-note { display: block; font-weight: 450; }
+.qp-mine { font-size: .9rem; font-weight: 750; }
+.qp-sorted .qp-who { flex-basis: auto; align-items: center; font-weight: 800; color: #0f7a34; }
+
+.qp-hints { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+.qp-clues { display: grid; gap: 6px; justify-self: stretch; }
+.qp-clues li { padding: 8px 12px; border-radius: 10px; background: var(--tint); overflow-wrap: anywhere; }
+@media (max-width: 800px) and (orientation: portrait) {
+  .qp-clues li { padding: 5px 10px; font-size: .95rem; }
+}

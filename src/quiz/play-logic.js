@@ -82,6 +82,36 @@ export const amountText = (value, unit) =>
 /** Closes a sentence, unless an abbreviation such as "v. d." has already done it. */
 export const sentence = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 
+/** A copy of `list` with the entry at `from` moved to `to`; a place outside the list is the nearest end. */
+export function moveItem(list, from, to) {
+  const out = [...list]
+  const [item] = out.splice(from, 1)
+  out.splice(Math.max(0, Math.min(list.length - 1, to)), 0, item)
+  return out
+}
+
+/** "2 ze 4": Czech says "z pěti", but "ze dvou, tří, čtyř, šesti". */
+export const outOf = (n, total) => `${n} ${total === 1 || total === 5 ? 'z' : 'ze'} ${total}`
+
+/**
+ * How many items of an order stand in place. Points can also come from pairs in the right mutual order, so a count
+ * that seems to disagree with them says why. `short` is the form for a standings row.
+ */
+export function inPlaceText(right, total, scored, short = false) {
+  if (right === total) return short ? `${outOf(right, total)} na místě.` : `Všechno je na svém místě (${outOf(right, total)}).`
+  const few = right * 2 < total
+  if (scored && few) {
+    if (short) return `${right ? `${outOf(right, total)} na místě` : 'Na místě žádná'}, část pořadí sedí.`
+    return `Na svém místě ${right ? `je jen ${outOf(right, total)}` : 'není žádná'}, ale část pořadí sedí.`
+  }
+  if (!scored && right) {
+    if (short) return `${outOf(right, total)} na místě, na body to ještě nestačí.`
+    return `Na svém místě ${plural(right, 'je', 'jsou', 'je')} ${outOf(right, total)}, to je dobrý začátek. Na body to ještě nestačí.`
+  }
+  if (short) return right ? `${outOf(right, total)} na místě.` : 'Na místě žádná.'
+  return right ? `${outOf(right, total)} ${plural(right, 'je', 'jsou', 'je')} na svém místě.` : 'Žádná položka není na svém místě.'
+}
+
 /** Whole seconds left of a question, never below zero. */
 export const secondsLeft = (seconds, startedAt, now) => Math.max(0, Math.ceil(seconds - (now - startedAt) / 1000))
 

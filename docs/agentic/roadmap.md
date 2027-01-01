@@ -12,7 +12,9 @@
 
 Ideas from the school syllabus, grades 6 to 9, with data, licences and a suggested order (Czech): [napady-z-uciva.md](../napady-z-uciva.md).
 
-Tasks shared by a link are built and tried locally only ([tasks](features/tasks.md)).
+Smaller steps for tasks, before or beside the above: add a found place to a set straight from its card, and make a whole set from a theme and a number of questions.
+
+Tasks shared by a link are built, with ordering and guessing by clues among the question types ([tasks](features/tasks.md)).
 
 Today the app has no backend and no accounts. Question sets and an unfinished game stay in the user's browser; nothing is sent anywhere.
 

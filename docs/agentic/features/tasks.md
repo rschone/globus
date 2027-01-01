@@ -5,7 +5,7 @@
 ## What the user can do
 
 - Play a ready set, or an own one, alone or in teams on one screen; change a copy of a ready set.
-- Build a set: "Najdi na glóbu", "Najdi souřadnice", "Vyber z možností", "Tipni číslo"; reorder, try one question, delete with undo.
+- Build a set: "Najdi na glóbu", "Najdi souřadnice", "Vyber z možností", "Tipni číslo", "Seřaď", "Hádej podle nápověd"; reorder, try one question, delete with undo.
 - Fill a question from a place of the app, a record list, the distance or the time difference of two places.
 - Share a set as a link, and save a set that came by a link.
 
@@ -17,8 +17,10 @@ Question = { id, type, text, map, names, explain, seconds, ...by type }
   globe:  target: { name?, kind?, lat, lon }, full, zero   // km
   choice: options: [{ text, lat?, lon? }] (2 to 6), correct: index
   number: value, unit, full, zero                          // in the unit
-Answer   = { lat, lon } | { option: index in the stored order } | { value }
-Result   = { score: 0..1, correct, km?, dLat?, dLon?, diff?, inside? }
+  order:  items: [{ text, note?, lat?, lon? }] (3 to 6), correct: indices first to last, from, to
+  clues:  clues: string[] (2 to 5, hardest first), by: 'globe' | 'choice', then the fields of that type
+Answer   = { lat, lon } | { option: index in the stored order } | { value } | { order: item indices }
+Result   = { score: 0..1, correct, km?, dLat?, dLon?, diff?, inside?, right? }
 ```
 
 | Field | Meaning |
@@ -28,6 +30,16 @@ Result   = { score: 0..1, correct, km?, dLat?, dLon?, diff?, inside? }
 | `full`, `zero` | up to `full` off gives all points, from `zero` none, between them linear |
 | `target.name` with `kind` | a place of the app: measured to its area or river where it has one |
 | `seconds` | `null` or 10 to 300 |
+| `note` of an item | its value, shown only after the answer |
+
+`answerType` in `src/quiz/model.js` says how a question is answered: its type, or `by` for clues.
+
+## Ordering and clues
+
+- Ordering scores the better of two counts, each less chance: item pairs in the right mutual order and items in their own place, `max(0, 2 * share - 1, (right - 1) / (n - 1))`.
+- Clues are uncovered one at a time for everybody (`clue` event, `state.clues`). Points fall from full with one clue to half with all, by the count at the moment of the answer.
+- The builder shows items first to last; they are stored mixed and `correct` holds the order, so moving an item swaps `correct` only.
+- "Navrhnout nápovědy" fills a draft from app data (`cluesFor`, given the area shapes and river lines, loaded on the press) or says it knows too little or could not load them. A clue that says the name of the answer is warned about.
 
 ## Grading a globe answer
 
@@ -46,7 +58,7 @@ Limits and checks are in `validateSet`. It rebuilds a set from known fields only
 | `src/quiz/codec.js` | `encode`, `decode`, `linkOf`, `readHash`: a set as `#uloha=` (deflated JSON, size limited) |
 | `src/quiz/session.js` | state machine of one game: `create`, `reduce`, `view`, `standings`, `summary` |
 | `src/quiz/channel.js` | `localChannel`: holds the state, takes events, tells subscribers |
-| `src/quiz/make.js` | question generators from record lists and places |
+| `src/quiz/make.js` | question generators from record lists and places, ordering, clue drafts |
 | `src/quiz/reach.js` | distance from a tap to an area's edge or a river's line |
 | `src/quiz/samples.js` | ready sets |
 | `src/quiz/play.js`, `src/quiz/play-logic.js`, `src/quiz/play.css` | the running game, its globe drawing and the unfinished run |
@@ -64,12 +76,19 @@ Limits and checks are in `validateSet`. It rebuilds a set from known fields only
 
 The game takes the whole panel: tabs, map menu and name switches are hidden until it ends, and the map and the names are then put back.
 
+## Ready sets
+
+- Places come from the app's lists through the helpers at the top of `src/quiz/samples.js`, not as typed coordinates, where the app has them.
+- An option that names a place carries its point. Without it the reveal leaves the globe where it was.
+- Questions about rivers use the terrain map: on the water map the currents cover them.
+- An explanation must not give away a later answer of the same set.
+
 ## Drafts
 
 - Own sets are kept in `localStorage` under `globus-sets` as `[{ id, set, updated }]`, saved after every change. A draft with errors is kept; it cannot be played or shared.
 - An unreadable store is copied to `globus-sets-damaged` before anything is written.
 - With storage blocked the drafts live until the page is closed, and the tab says so.
-- A draft question may carry builder-only fields (`ui`, `auto`, `base`, `rec`, `fresh`, `unmixed`). `validateSet` drops them.
+- A draft question may carry builder-only fields (`ui`, `auto`, `base`, `rec`, `fresh`, `unmixed`, `answer`, `autoExplain`, `autoMap`). `validateSet` drops them.
 - A field complains only after it was used, or after an attempt to play, share or leave.
 - Options are stored mixed: a player's screen gets the stored index. The builder mixes what was written by hand when the question is left.
 
