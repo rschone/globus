@@ -2,6 +2,7 @@ import { loadAreas } from '../areas.js'
 import { riverPaths } from '../data.js'
 import { h } from '../dom.js'
 import { formatPoint } from '../geo.js'
+import { gameInAddress, heldPlace, mountLive } from '../live/ui.js'
 import { mountBuilder, kindName } from '../quiz/build.js'
 import { decode, linkOf, readHash } from '../quiz/codec.js'
 import { LEVELS, REGIONS, THEMES, another, available, composeSet } from '../quiz/compose.js'
@@ -13,6 +14,8 @@ import { samples } from '../quiz/samples.js'
 
 const count = (n) => `${n} ${n === 1 ? 'otázka' : n >= 2 && n <= 4 ? 'otázky' : 'otázek'}`
 const copy = (x) => JSON.parse(JSON.stringify(x))
+// Written so that a build without a game server drops the whole live game.
+const LIVE = import.meta.env.DEV || !!import.meta.env.VITE_LIVE_URL
 const COUNTS = [5, 10, 15, 20]
 const newSeed = () => Math.floor(Math.random() * 1e9)
 
@@ -31,8 +34,8 @@ const tasks = {
     this.app = app
     this.root = el
     this.view = { name: 'home' }
-    window.addEventListener('hashchange', () => this.openLink())
-    this.openLink()
+    window.addEventListener('hashchange', () => this.fromAddress())
+    this.fromAddress()
   },
   enter() { this.render() },
   exit() { this.leave() },
@@ -44,6 +47,25 @@ const tasks = {
     this.builder = null
     this.play?.stop()
     this.play = null
+    this.live?.stop()
+    this.live = null
+  },
+  /** Whether the app should start on this tab: a link, or a game this tab is in. */
+  wants() { return Boolean(readHash(location)) || this.view.name === 'live' },
+
+  /** What the address asks for, else the live game a reload left. */
+  fromAddress() {
+    if (LIVE) {
+      const pin = gameInAddress()
+      if (pin !== null) return this.goLive({ flow: 'join', pin })
+      if (!this.app.tool && !readHash(location) && heldPlace()) return this.goLive({ flow: 'resume' })
+    }
+    this.openLink()
+  },
+  goLive(live) {
+    this.token = null
+    this.show({ name: 'live', ...live })
+    if (this.app.tool && this.app.tool !== this) this.app.openTool(this.id)
   },
 
   show(view) {
@@ -71,7 +93,7 @@ const tasks = {
   /** Takes the set of a link out of the address, so that a reload does not bring it back. */
   dropLink() {
     this.token = null
-    if (readHash(location)) history.replaceState(null, '', location.pathname + location.search)
+    if (readHash(location) || (LIVE && gameInAddress() !== null)) history.replaceState(null, '', location.pathname + location.search)
   },
   home() {
     this.dropLink()
@@ -82,6 +104,12 @@ const tasks = {
     const { view } = this
     if (view.name === 'playing') return
     if (view.name === 'build') return this.build()
+    if (LIVE && view.name === 'live') {
+      const { flow, set, pin, done } = view
+      // Once in a game, coming back to the tab returns to it.
+      this.live ??= mountLive(this.root, this.app, { flow, set, pin, onOpen: () => { this.view = { name: 'live', flow: 'resume', done } }, onExit: () => (done ? this.show(done) : this.home()) })
+      return
+    }
     const parts = { home: () => this.homeView(), set: () => this.setView(view), compose: () => this.composeView(), preview: () => this.previewView(), share: () => this.shareView(view), bad: () => this.badView(view), loading: () => [h('p', { role: 'status' }, 'Otevírám úlohu…')] }[view.name]()
     this.root.replaceChildren(h('div', { className: 'build' }, ...parts))
   },
@@ -96,6 +124,7 @@ const tasks = {
     const undo = this.deleted && h('p', { className: 'undo', role: 'status' }, `Sada „${titleOf(this.deleted.set)}“ je smazaná.`,
       h('button', { type: 'button', textContent: 'Vrátit zpět', onclick: () => { store.save(this.deleted); this.deleted = null; this.render() } }))
     return [
+      LIVE && h('button', { type: 'button', className: 'main wide', textContent: 'Připojit se ke hře', onclick: () => this.goLive({ flow: 'join' }) }),
       this.heading('Hotové sady'),
       h('ul', { className: 'sets' }, ...samples.map((set) => h('li', { className: 'ready-set' },
         h('b', {}, set.title), h('small', {}, count(set.questions.length)),
@@ -328,6 +357,7 @@ const tasks = {
       h('p', { className: 'hint' }, [...new Set(set.questions.map(kindName))].join(', ')),
       h('button', { type: 'button', className: 'main wide', textContent: from === 'link' ? 'Začít' : 'Hrát sám', onclick: () => this.start({ set, mode: 'solo', done: view }) }),
       h('button', { type: 'button', className: 'wide', textContent: 'Na projektoru v týmech', onclick: () => this.start({ set, mode: 'teams', done: view }) }),
+      LIVE && h('button', { type: 'button', className: 'wide', textContent: 'Živá hra', onclick: () => this.goLive({ flow: 'host', set, done: view }) }),
       from !== 'draft' && h('button', {
         type: 'button', className: 'plain', disabled: saved, textContent: saved ? 'Uloženo v mých sadách' : 'Uložit do mých sad',
         onclick: () => { store.save({ id: newId(), set: copy(set) }); this.render() },

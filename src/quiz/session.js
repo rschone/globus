@@ -1,5 +1,6 @@
 // One game as a pure state machine. The state is plain JSON and holds the answers: screens get only view().
-import { cleanAnswer, grade, isId, points, publicQuestion } from './model.js'
+import { MAX_PLAYERS as LIVE_PLAYERS } from '../live/protocol.js'
+import { LIMITS, answerType, cleanAnswer, grade, isId, points, publicQuestion, shuffled } from './model.js'
 
 export const MODES = ['solo', 'teams', 'live']
 
@@ -15,13 +16,31 @@ function cleanPlayer(p) {
   return { id: p.id, name: typeof p.name === 'string' ? p.name.trim().slice(0, MAX_NAME) : '' }
 }
 
-export function create({ set, mode = 'solo', players = [], seed = 1, speed = false }) {
+// Phones get the stored index of each option and item, so in a live game the stored order must say nothing.
+function mix(q, seed) {
+  const list = answerType(q) === 'choice' ? 'options' : q.type === 'order' ? 'items' : null
+  if (!list) return q
+  const order = shuffled(q[list].map((_, i) => i), `${seed}:stored:${q.id}`)
+  const moved = (i) => order.indexOf(i)
+  return { ...q, [list]: order.map((i) => q[list][i]), correct: list === 'items' ? q.correct.map(moved) : moved(q.correct) }
+}
+
+const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
+
+// `seconds` for every question: 0 takes the limit away, anything else not a limit keeps each question's own.
+const timed = (q, seconds) => (seconds === 0 || (Number.isInteger(seconds) && seconds >= LIMITS.minSeconds && seconds <= LIMITS.maxSeconds)
+  ? { ...q, seconds: seconds || null } : q)
+
+/** A live game takes no `seed` from outside unless it is secret and new for every game. */
+export function create({ set, mode = 'solo', players = [], seed = mode === 'live' ? randomSeed() : 1, speed = false, seconds = null }) {
   const list = []
   for (const p of players.map(cleanPlayer))
     if (p && !list.some((q) => q.id === p.id)) list.push(p)
   if (!list.length && mode === 'solo') list.push({ id: 'solo', name: '' })
+  const copy = clone(set)
+  copy.questions = copy.questions.map((q) => timed(mode === 'live' ? mix(q, seed) : q, seconds))
   return {
-    set: clone(set), mode, seed, speed: Boolean(speed), players: list,
+    set: copy, mode, seed, speed: Boolean(speed), players: list,
     phase: 'lobby', index: 0, startedAt: null, answers: {}, revealed: [], adjust: {}, clues: {},
   }
 }
@@ -45,9 +64,12 @@ const events = {
     const p = cleanPlayer(player)
     if (!p) return state
     const old = state.players.find((q) => q.id === p.id)
-    if (old) return old.left ? replacePlayer(state, p) : state
+    if (state.mode === 'live' && (state.phase === 'done' || playing(state).length >= LIVE_PLAYERS)) return state
+    if (old) return old.left ? replacePlayer(state, { ...old, ...p, left: false }) : state
     if (state.players.length >= MAX_PLAYERS) return state
-    return { ...state, players: [...state.players, p] }
+    // The first question a late player could answer, so that earlier ones are not held against them.
+    const since = state.phase === 'lobby' ? 0 : state.index + (state.phase === 'reveal' ? 1 : 0)
+    return { ...state, players: [...state.players, since ? { ...p, since } : p] }
   },
   leave(state, { id }) {
     const p = state.players.find((q) => q.id === id)
@@ -100,6 +122,21 @@ export function reduce(state, event, ctx = {}) {
   return Object.hasOwn(events, event?.type) ? events[event.type](state, event, ctx) : state
 }
 
+/** Whether the host may reveal: somebody is connected and everybody connected, by their ids, has answered. */
+export function allAnswered(state, online) {
+  if (state.phase !== 'question') return false
+  const here = new Set(online)
+  const waited = playing(state).filter((p) => here.has(p.id))
+  const given = answersTo(state, current(state).id)
+  return waited.length > 0 && waited.every((p) => Object.hasOwn(given, p.id))
+}
+
+/** When the host has to reveal by itself: the time limit and the grace for answers on their way. Null without one. */
+export function deadline(state) {
+  const seconds = state.phase === 'question' && current(state).seconds
+  return seconds && state.startedAt !== null ? state.startedAt + seconds * 1000 + GRACE_MS : null
+}
+
 /** Best first; equal points share a place. Only revealed questions count. */
 export function standings(state) {
   const rows = playing(state).map(({ id, name }) => {
@@ -121,8 +158,10 @@ export function summary(state) {
     if (!state.revealed.includes(question.id)) return []
     const given = answersTo(state, question.id)
     const row = { index, question, right: [], wrong: [], missing: [] }
-    for (const { id } of state.players) {
-      if (!Object.hasOwn(given, id)) row.missing.push(id)
+    for (const { id, since = 0 } of playing(state)) {
+      if (!Object.hasOwn(given, id)) {
+        if (since <= index) row.missing.push(id)
+      }
       else if (given[id].result.correct) row.right.push(id)
       else row.wrong.push({ player: id, ...given[id] })
     }
@@ -136,14 +175,18 @@ export function view(state, role, playerId) {
   const { phase, index } = state
   const q = current(state)
   const asked = phase === 'question' || phase === 'reveal'
-  const given = asked ? answersTo(state, q.id) : {}
+  const here = playing(state)
+  const active = new Set(here.map((p) => p.id))
+  const given = asked ? Object.fromEntries(Object.entries(answersTo(state, q.id)).filter(([id]) => active.has(id))) : {}
   const mine = (id) => host || id === playerId
+  // A phone in a live game is told about nobody else.
+  const own = (id) => state.mode !== 'live' || mine(id)
   const out = {
     role: host ? 'host' : 'player', mode: state.mode, title: state.set.title, phase, index,
     total: state.set.questions.length,
-    players: playing(state).map(({ id, name }) => ({ id, name })),
+    players: here.filter((p) => own(p.id)).map(({ id, name }) => ({ id, name })),
     question: asked ? publicQuestion(q, `${state.seed}:${q.id}`) : null,
-    answered: Object.keys(given),
+    answered: Object.keys(given).filter(own),
     startedAt: asked ? state.startedAt : null,
     endsAt: asked && q.seconds && state.startedAt !== null ? state.startedAt + q.seconds * 1000 : null,
     mine: !host && Object.hasOwn(given, playerId) ? given[playerId].answer : null,
@@ -154,7 +197,7 @@ export function view(state, role, playerId) {
     out.solution = q
     out.answers = Object.fromEntries(Object.entries(given).filter(([id]) => mine(id)))
   }
-  if (phase === 'reveal' || phase === 'done') out.standings = standings(state)
+  if (phase === 'reveal' || phase === 'done') out.standings = standings(state).filter((row) => own(row.id))
   if (phase === 'done')
     out.summary = summary(state).map((row) => (host ? row : {
       ...row,

@@ -1,0 +1,29 @@
+// The deployment. `dev.mjs` runs the same file and adds DEV_LOGIN and its own ORIGINS, which are never written here.
+// TEACHERS and TEACHER_KEY are secrets (`wrangler secret put`), never written to a file.
+{
+  "name": "globus-live",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "send_metrics": false,
+  "workers_dev": true,
+  "preview_urls": false,
+  // Request logs would hold IP addresses and could hold names: everything that keeps them stays off.
+  "observability": {
+    "enabled": false,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  "logpush": false,
+  // The local runtime has no jurisdictions, so a local run of this file needs `--var JURISDICTION:`.
+  "vars": {
+    "ORIGINS": "https://rschone.github.io",
+    "JURISDICTION": "eu"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "GAME", "class_name": "Game" },
+      { "name": "LOBBY", "class_name": "Lobby" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Game", "Lobby"] }]
+}

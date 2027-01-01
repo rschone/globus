@@ -15,7 +15,6 @@ import lines from './tools/lines.js'
 import place from './tools/place.js'
 import records from './tools/records.js'
 import tasks from './tools/tasks.js'
-import { readHash } from './quiz/codec.js'
 import time from './tools/time.js'
 
 // A new feature is a module with {id, name, mount, enter, exit, click}; adding it here and to icons.js gives it a tab.
@@ -209,7 +208,7 @@ async function start() {
   drawGrid()
   await showMap(maps[0])
   // A link with a task opens its tab; the tool has already started reading it.
-  if (!app.tool) app.openTool(readHash(location) ? 'tasks' : 'lines')
+  if (!app.tool) app.openTool(tools.find((t) => t.wants?.())?.id ?? 'lines')
   mountTurnHint(globe)
   setInterval(() => labels.refreshClocks(), 15000)
   if (import.meta.env.DEV) window.app = app

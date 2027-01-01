@@ -20,12 +20,15 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | [features/time-difference.md](features/time-difference.md) | time difference of two places, explained step by step |
 | [features/records.md](features/records.md) | record lists and quiz mode |
 | [features/tasks.md](features/tasks.md) | question sets: building, playing, links |
+| [features/live.md](features/live.md) | live game: flow, messages, what is stored |
 | [features/layout.md](features/layout.md) | layout, small screens, projector, accessibility |
 | [features/about.md](features/about.md) | "O aplikaci" dialog: authors, sources, licences |
 | [howto/add-a-map.md](howto/add-a-map.md) | new map |
 | [howto/add-a-tool.md](howto/add-a-tool.md) | new tab |
 | [howto/add-a-record-list.md](howto/add-a-record-list.md) | new ranking |
 | [howto/add-a-question-type.md](howto/add-a-question-type.md) | new kind of question |
+| [howto/run-the-live-game.md](howto/run-the-live-game.md) | the live game on your machine |
+| [howto/deploy-the-live-game.md](howto/deploy-the-live-game.md) | the live game on Cloudflare, and switching it off |
 | [howto/add-places.md](howto/add-places.md) | new searchable places and their Wikipedia links |
 | [howto/rebuild-data.md](howto/rebuild-data.md) | sources and build scripts |
 | [howto/publish.md](howto/publish.md) | GitHub Pages |
@@ -52,5 +55,6 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | time difference, clock changes, exceptions | [time difference](features/time-difference.md) | `src/timediff.js`, `src/tools/time.js`, `src/data.js` |
 | rankings, quiz | [records](features/records.md) | `src/tools/records.js`, `src/records/index.js` |
 | tasks: sets, builder, game, links | [tasks](features/tasks.md) | `src/tools/tasks.js`, `src/quiz/`, `src/dom.js` |
+| live game: sign-in, PIN, lobby, server | [live game](features/live.md) | `src/live/`, `server/`, `src/quiz/play-live.js` |
 | authors, attribution, licences | [about](features/about.md) | `src/about.js` |
 | page layout, styles | [layout](features/layout.md) | `src/style.css`, `src/records.css`, `index.html` |

@@ -1,4 +1,4 @@
-// Playing a set: alone, or in teams on one screen. The screens know only what view() gives them and send events back.
+// Playing a set: alone, in teams on one screen, or live. The screens know only what view() gives them and send events back.
 import { areaOf, loadAreas } from '../areas.js'
 import { Vector3 } from 'three'
 import { fitView, riverPaths } from '../data.js'
@@ -9,7 +9,7 @@ import place from '../tools/place.js'
 import { localChannel } from './channel.js'
 import { answerType, parseNumber, points } from './model.js'
 import {
-  amountText, coordError, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, pointsText, praise,
+  amountText, coordError, crowdFit, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, pointsText, praise,
   saveRun, secondsLeft, sentence,
 } from './play-logic.js'
 import { measurer } from './reach.js'
@@ -47,15 +47,21 @@ function shape(i) {
   return svg
 }
 
-export function mountPlay(root, app, { set, mode = 'solo', players = [], speed = false, onExit } = {}) {
+/** `live-host` and `live-player` take a `channel` of client.js instead of a `set`: the game runs on the server. */
+export function mountPlay(root, app, { set, mode = 'solo', players = [], speed = false, onExit, channel: remote, playerId, pin } = {}) {
+  const live = mode === 'live-host' || mode === 'live-player'
   const { globe } = app
   const stage = globe.stage
   const namesBox = document.querySelector('#names')
   const before = { names: namesBox.checked, map: document.querySelector('[name=map]:checked')?.value }
 
   let dead = false
-  let channel = null
+  let channel = live ? remote : null
+  /** The whole game, which only solo and teams hold: a live screen gets views. */
   let state = null
+  /** The phase and the public question on this screen. */
+  let current = null
+  let screens = null
   let areas
   let rivers
   /** What this screen holds and the game does not: the chosen team and the answer not yet confirmed. */
@@ -73,7 +79,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       if (other !== el && other !== stage && !other.matches('script, [popover]')) covered.push(other)
   for (const el of covered) el.classList.add('qp-off')
   for (const el of document.querySelectorAll('#panel :popover-open, #maps:popover-open, #names-panel:popover-open')) el.hidePopover()
-  document.body.classList.add('qp-run', mode === 'teams' ? 'qp-teams' : 'qp-solo')
+  document.body.classList.add('qp-run', mode === 'teams' || mode === 'live-host' ? 'qp-teams' : 'qp-solo')
+  if (mode === 'live-host') document.body.classList.add('qp-host')
 
   const cross = h('div', { className: 'qp-cross', 'aria-hidden': 'true' })
   globe.canvas.after(cross)
@@ -141,7 +148,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   globe.on('move', placeCross)
   placeCross()
 
-  const asking = () => state?.phase === 'question' && answerType(state.set.questions[state.index]) === 'globe'
+  // The projector of a live game answers nothing, and a phone stops once its answer is on the way.
+  const asking = () => mode !== 'live-host' && current?.phase === 'question' && !current.sent && answerType(current.question) === 'globe'
   const onClick = (p) => { if (asking()) putPin(p) }
   globe.on('click', onClick)
   const onKey = (e) => {
@@ -188,9 +196,9 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   }
 
   const quit = () => { stop(); onExit?.() }
-  const top = (label, done, total) => h('header', { className: 'qp-top' },
+  const top = (label, done, total, leave) => h('header', { className: 'qp-top' },
     h('span', { className: 'qp-count' }, label),
-    button('Ukončit', quit, { className: 'qp-quit' }),
+    leave ?? button('Ukončit', quit, { className: 'qp-quit' }),
     total ? h('progress', { max: total, value: done, 'aria-hidden': 'true' }) : null)
 
   /* ---------------- globe ---------------- */
@@ -232,7 +240,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   }
 
   /** Draws the truth and the tips, `tips` being [{ id, answer, result }], and turns the globe to show them. */
-  async function onReveal(solution, options, tips) {
+  async function onReveal(solution, options, tips, { crowd = false } = {}) {
     const token = (ui.token = Symbol())
     document.body.classList.remove('qp-ask', 'qp-asking')
     shrinkGlobe(false)
@@ -256,7 +264,10 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         const paths = rivers?.[target.name] ?? []
         marks.push(...paths.flatMap((l) => line(l.map(([x, y]) => [y, x]), RIGHT, 4)))
       }
-      for (const tip of tips) {
+      // A whole class leaves dots only: names and ways would bury the map.
+      for (const tip of crowd ? tips : []) marks.push(...dot(tip.answer.lat, tip.answer.lon, TIP, 0.012))
+      for (const tip of crowd ? crowdFit(tips) : []) see(tip.answer)
+      for (const tip of crowd ? [] : tips) {
         const color = teamColor(tip.id) ?? TIP
         // The way goes to where the distance was measured; a tap inside needs none.
         const near = measure(target, tip.answer)
@@ -320,7 +331,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       const t = answerType(solution) === 'globe' ? solution.target : null
       if (fit.fits || !t) globe.flyTo(fit.lat, fit.lon, fit.fits ? fit.altitude : 1)
       else {
-        const way = tips.length === 1 ? greatCircle(tips[0].answer, t) : null
+        const way = !crowd && tips.length === 1 ? greatCircle(tips[0].answer, t) : null
         const [lat, lon] = way ? way[Math.floor(way.length / 2)] : [t.lat, t.lon]
         globe.flyTo(lat, lon, 1)
       }
@@ -337,21 +348,22 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   }
 
   /** The tiles of a question. With `solution`, the right one is marked and `chosen` too. */
-  function tiles(v, { onPick, solution, chosen, who } = {}) {
+  function tiles(v, { onPick, solution, chosen, who, count, display = false } = {}) {
     const { options } = v.question
     const long = options.some((o) => o.text.length > 24) ? ' long' : ''
     return h('div', { className: `qp-tiles${options.length === 3 ? '' : ' pairs'}${long}`, role: 'group', 'aria-label': 'Možnosti' }, ...options.map(({ i, text }, pos) => {
       const right = solution && i === solution.correct
       const mine = chosen === i
       const note = solution ? [right && '✓ Správně', mine && (right ? 'tvoje volba' : '✗ Tvoje volba')].filter(Boolean).join(', ') : ''
-      const el = h(solution ? 'div' : 'button', { className: `qp-tile${right ? ' right' : ''}${solution && !right ? ' other' : ''}${mine ? ' mine' : ''}` },
+      const el = h(solution || display ? 'div' : 'button', { className: `qp-tile${right ? ' right' : ''}${solution && !right ? ' other' : ''}${mine ? ' mine' : ''}` },
         shape(pos),
         h('span', { className: 'qp-sr' }, `${TILES[pos].name}: `),
         h('span', { className: 'qp-tile-text' }, text),
         note && h('span', { className: 'qp-tile-note' }, note),
+        count && h('span', { className: 'qp-tile-count' }, count(i)),
         who && h('span', { className: 'qp-who' }, ...who(i).flatMap((id) => [badge(id), h('span', { className: 'qp-sr' }, ui.teams[teamIndex(id)].name)])))
       el.style.setProperty('--c', TILES[pos].color)
-      if (!solution) Object.assign(el, { type: 'button', onclick: () => onPick(i) })
+      if (!solution && !display) Object.assign(el, { type: 'button', onclick: () => onPick(i) })
       return el
     }))
   }
@@ -457,7 +469,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   }
 
   /** The right order with the values. `given` is this pupil's order, `who` the teams that had an item in place. */
-  function orderResult(q, { given, who } = {}) {
+  function orderResult(q, { given, who, count } = {}) {
     const rows = q.correct.map((i, pos) => {
       const item = q.items[i]
       const mine = given?.indexOf(i)
@@ -467,6 +479,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         h('span', { className: 'qp-pos' }, `${pos + 1}.`),
         h('span', { className: 'qp-item' }, h('b', {}, item.text), item.note && h('span', { className: 'qp-note' }, item.note)),
         given && h('span', { className: 'qp-mine' }, right ? '✓ Na svém místě' : `✗ U tebe ${mine + 1}.`),
+        count && h('span', { className: 'qp-mine' }, count(pos, i)),
         had?.length ? h('span', { className: 'qp-who' }, '✓', h('span', { className: 'qp-sr' }, 'Na svém místě:'),
           ...had.flatMap((id) => [badge(id), h('span', { className: 'qp-sr' }, ui.teams[teamIndex(id)].name)])) : null)
     })
@@ -492,7 +505,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       if (!screen.querySelector('[data-key="clue"]')) added?.focus({ preventScroll: true })
       added?.scrollIntoView({ block: 'nearest' })
     }
-    const cost = mode === 'teams'
+    const cost = mode !== 'solo'
       ? `Kdo odpoví teď, může získat nejvýš ${worth(used)} bodů, po další nápovědě ${worth(used + 1)}.`
       : `S další nápovědou získáš nejvýš ${worth(used + 1)} bodů místo ${worth(used)}.`
     return h('section', { className: 'qp-hints' },
@@ -750,6 +763,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     if (dead) return
     state = next
     if (state.phase === 'lobby') return
+    current = { phase: state.phase, question: view(state, 'host').question }
     const at = `${state.phase}:${state.index}`
     const changed = at !== ui.shownAt
     ui.shownAt = at
@@ -777,6 +791,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   }
 
   function tick() {
+    if (live) return screens?.tick()
     const el = screen.querySelector('.qp-clock')
     if (!el || state?.phase !== 'question') return
     const q = state.set.questions[state.index]
@@ -885,7 +900,9 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     if (dead) return
     dead = true
     clearInterval(timer)
-    channel?.close()
+    // A live channel belongs to whoever opened it; the buttons here that give it up say so.
+    if (live) screens?.stop()
+    else channel?.close()
     globe.listeners.click.splice(globe.listeners.click.indexOf(onClick), 1)
     globe.listeners.move.splice(globe.listeners.move.indexOf(placeCross), 1)
     globe.canvas.removeEventListener('keydown', onKey)
@@ -897,7 +914,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     layer.remove()
     box.remove()
     for (const el of covered) el.classList.remove('qp-off')
-    document.body.classList.remove('qp-run', 'qp-solo', 'qp-teams', 'qp-ask', 'qp-asking')
+    document.body.classList.remove('qp-run', 'qp-solo', 'qp-teams', 'qp-host', 'qp-ask', 'qp-asking')
     shrinkGlobe(false)
     setMap(before.map)
     setNames(before.names)
@@ -908,6 +925,25 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     document.body.classList.add('qp-ask')
     setNames(false)
     show(h('p', {}, 'Připravuji úlohy…'))
+    if (live) {
+      // Which shapes will be needed is not known before the answers come, and the screen must not wait for them.
+      const ready = Promise.all([loadAreas(), riverPaths()].map((p) => p.catch((e) => console.error(e)))).then((loaded) => {
+        ;[areas, rivers] = loaded
+        measure = measurer({ ...app.data, areas }, rivers)
+      })
+      // Only a live game loads its screens, and a build without a game server does not carry them.
+      if (import.meta.env.DEV || !!import.meta.env.VITE_LIVE_URL) import('./play-live.js').then(({ liveScreens }) => { if (!dead) screens = liveScreens({
+        mode, channel, playerId, pin, ready, ui, box, screen, status, globe, show, focusHeading, top, quit, heading, clock, tiles,
+        orderResult, clueList, cluesAsk, playerAsk, playerReveal, truth, onQuestion, onReveal, shrinkGlobe, foldLegend, clearGlobe,
+        setMap, setNames,
+        asked: (next) => { current = next },
+        forget: () => { confirm = pinChanged = null },
+      }) }).catch((e) => {
+        console.error(e)
+        if (!dead) show(h('p', { role: 'alert' }, 'Hru se nepodařilo načíst. Obnov stránku.'), h('button', { type: 'button', className: 'qp-main', textContent: 'Zpět', onclick: quit }))
+      })
+      return
+    }
     if (set.questions.some((q) => q.target?.name)) areas = await loadAreas().catch((e) => console.error(e))
     if (set.questions.some((q) => q.target?.kind === 'river')) rivers = await riverPaths().catch((e) => console.error(e))
     measure = measurer({ ...app.data, areas }, rivers)

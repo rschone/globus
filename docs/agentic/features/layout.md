@@ -10,7 +10,7 @@ A side panel (heading, text size, map button, checkboxes, tabs) and the globe st
 
 Equal columns in one row, an icon above a short label, both from `src/icons.js`. The full name is the `title` and `aria-label`, so the short label has to be part of it.
 
-The running game of [tasks](tasks.md) hides the tabs and the other controls of the panel.
+The running game of [tasks](tasks.md) hides the tabs and the other controls of the panel. Joining a [live game](live.md) does the same, and on an upright phone or a low window covers the globe too.
 
 ## Name switches
 

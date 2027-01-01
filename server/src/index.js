@@ -1,0 +1,223 @@
+// The Cloudflare side: routes, the two Durable Objects and their sockets. The rules are in the other modules.
+import { DurableObject } from 'cloudflare:workers'
+import { HELLO_MS, MAX_BODY, isPin } from '../../src/live/protocol.js'
+import { auth, cleanEmail, signInMode, teacherKey } from './auth.js'
+import { createGame, prepareGame } from './game.js'
+import { corsHeaders, fail, isLocalHost, readJson, reply } from './http.js'
+import { counter } from './limits.js'
+import { newPin } from './secret.js'
+import { sqlStore } from './sql-store.js'
+
+const SMALL_BODY = 4096
+const MAX_SOCKETS = 250
+const WRONG_PINS_A_MINUTE = 200
+
+/** Sign-in and the count of wrong PINs of one address. One object for everybody. */
+export class Lobby extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env)
+    this.auth = auth(sqlStore(ctx.storage))
+    this.wrong = counter(WRONG_PINS_A_MINUTE, 60_000)
+  }
+  start(args) { return this.auth.start(args) }
+  verify(args) { return this.auth.verify(args) }
+  verifyKey(args) { return this.auth.verifyKey(args) }
+  teacher(args) { return this.auth.teacher(args) }
+  blocked(ip) { return this.wrong.blocked(ip) }
+  miss(ip) { this.wrong.hit(ip) }
+}
+
+/** One game, named by its PIN. */
+export class Game extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env)
+    this.known = new WeakMap()
+    this.alarms = 0
+    this.store = sqlStore(ctx.storage)
+    this.game = createGame(this.store, { peers: () => this.peers() })
+    ctx.blockConcurrencyWhile(async () => { this.alarmAt = await ctx.storage.getAlarm() })
+  }
+
+  /** What a socket is lives in its attachment, which survives hibernation. */
+  peer(ws) {
+    let peer = this.known.get(ws)
+    if (!peer) {
+      peer = {
+        ...ws.deserializeAttachment(),
+        send: (message) => { try { ws.send(JSON.stringify(message)) } catch { /* it is closing */ } },
+        close: () => {
+          peer.gone = true
+          peer.save()
+          try { ws.close(1000) } catch { /* already closed */ }
+        },
+        save: () => {
+          const { role, id, pending, meter, gone } = peer
+          ws.serializeAttachment({ role, id, pending, meter, gone })
+        },
+      }
+      this.known.set(ws, peer)
+    }
+    return peer
+  }
+
+  peers() {
+    return this.ctx.getWebSockets().map((ws) => this.peer(ws)).filter((p) => p.role && !p.gone)
+  }
+
+  async schedule() {
+    const want = this.game.deadline()
+    if (want === this.alarmAt) return
+    this.alarmAt = want
+    this.alarms++
+    if (want === null) await this.ctx.storage.deleteAlarm()
+    else await this.ctx.storage.setAlarm(want)
+  }
+
+  async create(game) {
+    const hostKey = await this.game.create(game)
+    await this.schedule()
+    return hostKey
+  }
+
+  async exists() {
+    const found = this.game.exists()
+    await this.schedule()
+    return found
+  }
+
+  /** For the check script, on a developer's machine only. */
+  async stats(key) {
+    return (await this.game.isHost(key)) ? { rows: this.store.stats.rows, alarms: this.alarms } : null
+  }
+
+  async fetch() {
+    const { 0: client, 1: server } = new WebSocketPair()
+    const refused = !this.game.exists() ? 'bad-pin' : this.ctx.getWebSockets().length >= MAX_SOCKETS ? 'full' : null
+    if (refused) return turnAway(refused)
+    this.ctx.acceptWebSocket(server)
+    server.serializeAttachment({})
+    // A pending timer keeps the object awake, so it does fire.
+    setTimeout(() => { if (!this.peer(server).role) this.peer(server).close() }, HELLO_MS)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  async webSocketMessage(ws, data) {
+    const peer = this.peer(ws)
+    if (peer.gone) return
+    await this.game.receive(peer, data)
+    await this.schedule()
+  }
+
+  async webSocketClose(ws) {
+    const peer = this.peer(ws)
+    const was = peer.role && !peer.gone
+    peer.close()
+    if (was) this.game.dropped()
+    await this.schedule()
+  }
+
+  webSocketError(ws) { return this.webSocketClose(ws) }
+
+  async alarm() {
+    this.alarmAt = null
+    this.game.alarm()
+    await this.schedule()
+  }
+}
+
+/** A browser cannot read why an upgrade failed, so the socket opens and says it. */
+function turnAway(code) {
+  const { 0: client, 1: server } = new WebSocketPair()
+  server.accept()
+  server.send(JSON.stringify({ type: 'error', code }))
+  server.close(1000)
+  return new Response(null, { status: 101, webSocket: client })
+}
+
+/** With JURISDICTION set ('eu' when deployed) the objects and their storage stay there. */
+const within = (env, namespace) => (env.JURISDICTION ? namespace.jurisdiction(env.JURISDICTION) : namespace)
+const named = (env, namespace, name) => {
+  const space = within(env, namespace)
+  return space.get(space.idFromName(name))
+}
+
+const missing = (cors) => reply({ error: 'server' }, cors, 404)
+
+/** The one place a code leaves the server. This version sends no e-mail. */
+function sendCode(env, code) {
+  return code ? { devCode: code } : {}
+}
+
+async function route(request, env, cors) {
+  const url = new URL(request.url)
+  const { pathname } = url
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
+  const lobby = named(env, env.LOBBY, 'lobby')
+  const dev = env.DEV_LOGIN === '1'
+  const local = dev && isLocalHost(url.hostname)
+  const list = { dev, teachers: env.TEACHERS }
+  const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
+  const game = (pin) => named(env, env.GAME, pin)
+
+  if (request.method === 'POST' && (pathname === '/auth/start' || pathname === '/auth/verify')) {
+    const { body, error } = await readJson(request, SMALL_BODY)
+    if (error) return fail(error, cors)
+    const mode = signInMode(env, isLocalHost(url.hostname))
+    // Without a way to sign in, say so before anything is counted or kept.
+    if (mode === 'off') return fail('mail-off', cors)
+    if (pathname === '/auth/start') {
+      // The same for every address: nothing tells who is on the list.
+      if (mode === 'key') return cleanEmail(body.email) ? reply({ ok: true, mode }, cors) : fail('bad-email', cors)
+      const out = await lobby.start({ ...list, ip, email: body.email })
+      return out.error ? fail(out.error, cors) : reply({ ok: true, ...sendCode(env, out.code) }, cors)
+    }
+    const given = { ...list, email: body.email, code: body.code }
+    const out = mode === 'key' ? await lobby.verifyKey({ ...given, ip, key: teacherKey(env) }) : await lobby.verify(given)
+    return out.error ? fail(out.error, cors) : reply({ token: out.token, expires: out.expires }, cors)
+  }
+
+  if (request.method === 'POST' && pathname === '/games') {
+    if (!(await lobby.teacher({ ...list, token }))) return fail('login', cors)
+    const { body, error } = await readJson(request, MAX_BODY)
+    if (error) return fail(error, cors)
+    const ready = prepareGame(body)
+    if (ready.error) return fail(ready.error, cors)
+    for (let n = 0; n < 10; n++) {
+      const pin = newPin()
+      const hostKey = await game(pin).create(ready)
+      if (hostKey) return reply({ pin, hostKey }, cors)
+    }
+    return fail('too-many', cors)
+  }
+
+  const match = /^\/games\/([^/]+)(\/ws|\/stats)?$/.exec(pathname)
+  if (request.method !== 'GET' || !match) return missing(cors)
+  const [, pin, tail] = match
+  const socket = tail === '/ws'
+  if (socket && request.headers.get('Upgrade') !== 'websocket') return missing(cors)
+  if (tail === '/stats') {
+    const stats = local && isPin(pin) ? await game(pin).stats(token) : null
+    return stats ? reply(stats, cors) : missing(cors)
+  }
+  const refuse = (code) => (socket ? turnAway(code) : fail(code, cors))
+  if (await lobby.blocked(ip)) return refuse('too-many')
+  if (!isPin(pin) || !(await game(pin).exists())) {
+    await lobby.miss(ip)
+    return refuse('bad-pin')
+  }
+  return socket ? game(pin).fetch(request) : reply({ open: true }, cors)
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = corsHeaders(request.headers.get('Origin'), env.ORIGINS)
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+    try {
+      return await route(request, env, cors)
+    } catch (e) {
+      // No request data in the log: it could hold an address or a name.
+      console.error(e?.name, e?.message)
+      return missing(cors)
+    }
+  },
+}

@@ -6,6 +6,8 @@ The app is live at https://rschone.github.io/globus/ from the public repository 
 
 `.github/workflows/pages.yml` runs only on manual dispatch: `npm ci`, `npm test`, `npm run build`, upload `dist/`, deploy to GitHub Pages. A push publishes nothing. Keep it manual until the user decides otherwise.
 
+The build takes the [live game](../features/live.md) server's address from the repository variable `LIVE_URL`; without it the site has no live game ([deploy](deploy-the-live-game.md)).
+
 ## Before asking for approval
 
 1. `npm test` and `npm run build` pass.

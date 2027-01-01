@@ -160,3 +160,40 @@ body.qp-asking #stage canvas:focus-visible ~ .qp-cross { display: block; }
 @media (max-width: 800px) and (orientation: portrait) {
   .qp-clues li { padding: 5px 10px; font-size: .95rem; }
 }
+
+/* ---------------- live ---------------- */
+.qp-line { margin: 0 0 8px; padding: 6px 12px; border-radius: 8px; background: #fff3d6; font-weight: 700; }
+.qp-line[hidden] { display: none; }
+.qp-sure { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.qp-answered { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.qp-rank { font-variant-numeric: tabular-nums; }
+.qp-tile-count { margin-left: auto; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.qp-shown { display: grid; gap: 6px; }
+.qp-shown li { padding: 6px 12px; border-radius: 10px; background: var(--tint); font-weight: 700; overflow-wrap: anywhere; }
+.qp-roster summary { min-height: 44px; display: flex; align-items: center; font-weight: 750; cursor: pointer; }
+.qp-roster ul { display: grid; gap: 4px; }
+.qp-roster li { display: flex; align-items: center; gap: 8px; }
+.qp-podium { display: grid; gap: 8px; }
+.qp-podium li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 12px; border: 3px solid; font-variant-numeric: tabular-nums; }
+.qp-podium .p1 { border-color: #b77900; background: #fff3d6; font-size: 1.5rem; }
+.qp-podium .p2 { border-color: #6b7889; background: var(--tint); font-size: 1.25rem; }
+.qp-podium .p3 { border-color: #96603a; background: #f6e8de; font-size: 1.1rem; }
+.qp-step { font-size: 1.4em; }
+
+/* The host screen of a live game is read from the back of the class: larger than a projector shared by teams. */
+@media (min-width: 1000px) {
+  body.qp-run.qp-host { grid-template-columns: 50vw minmax(0, 1fr); }
+  body.qp-host .qp-count { font-size: 1.2rem; }
+  body.qp-host .qp-screen { gap: 12px; }
+  body.qp-host .qp-question { font-size: 2.1rem; }
+  body.qp-host .qp-question.long { font-size: 1.7rem; }
+  body.qp-host .qp-clock { font-size: 1.5rem; color: var(--ink); }
+  body.qp-host .qp progress { height: 14px; }
+  body.qp-host .qp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.qp-host .qp-tile { font-size: 1.55rem; min-height: 4.6rem; }
+  body.qp-host .qp-shown li { font-size: 1.4rem; padding: 3px 12px; }
+  body.qp-host .qp-shown { gap: 4px; }
+  body.qp-host .qp-end { font-size: 1.1rem; }
+  body.qp-host .qp-clues li { font-size: 1.35rem; }
+  body.qp-host .qp-answered { font-size: 2rem; }
+}

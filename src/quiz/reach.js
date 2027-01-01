@@ -2,6 +2,7 @@
 // line of a river. No DOM: a game server can use it too.
 import { areaOf, outline } from '../areas.js'
 import { EARTH_RADIUS, bbox, contains, fromXYZ, toXYZ } from '../geo.js'
+import { answerType } from './model.js'
 
 const flat = new WeakMap()
 /** The segments of lines of [lon, lat] as points on the unit sphere, six numbers each. */
@@ -49,6 +50,67 @@ export function nearestOnLines({ lat, lon }, lines) {
   return { ...fromXYZ(at), km: Math.acos(Math.min(1, best)) * EARTH_RADIUS }
 }
 
+// A river is its line; an area is its polygons, whose edge is the line measured to.
+function outlined(target, data, rivers) {
+  if (!target?.name || !target.kind) return null
+  if (target.kind === 'river') {
+    const lines = rivers?.[target.name]
+    return lines?.length ? { lines } : null
+  }
+  const area = data && areaOf(target, data)
+  return area ? { lines: [], polys: area.polys } : null
+}
+
+const prepared = new WeakMap()
+function prepare(shape) {
+  let out = prepared.get(shape)
+  if (!out)
+    prepared.set(shape, (out = {
+      lines: shape.lines.length ? shape.lines : outline(shape.polys ?? []),
+      parts: shape.polys?.map((p) => ({ polys: [p], box: bbox([p]) })),
+    }))
+  return out
+}
+
+function nearest(shape, { lat, lon }) {
+  const { lines, parts } = prepare(shape)
+  if (parts?.some((p) => contains(p, lat, lon))) return { lat, lon, km: 0 }
+  return nearestOnLines({ lat, lon }, lines)
+}
+
+// Three decimals are about 100 m, less than any tolerance of a question.
+const rounded = (v) => (Array.isArray(v) ? v.map(rounded) : Math.round(v * 1000) / 1000)
+
+/**
+ * The shape of a named target as small JSON for a server without the map data, `{lines, polys?}`, or null when
+ * only its point counts. An area carries no `lines`: they are the edge of its `polys`.
+ */
+export function shapeOf(target, data, rivers) {
+  const shape = outlined(target, data, rivers)
+  return shape && Object.fromEntries(Object.entries(shape).map(([key, value]) => [key, rounded(value)]))
+}
+
+/** `{[questionId]: shape}` for the questions of a set that are answered on the globe and have a shape. */
+export function shapesFor(set, data, rivers) {
+  return Object.fromEntries(set.questions.flatMap((q) => {
+    const shape = answerType(q) === 'globe' && shapeOf(q.target, data, rivers)
+    return shape ? [[q.id, shape]] : []
+  }))
+}
+
+const isPoint = (p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
+const isLine = (l) => Array.isArray(l) && l.length > 0 && l.every(isPoint)
+
+/** Whether a shape from outside is safe to measure with. */
+export function isShape(x) {
+  if (!x || typeof x !== 'object' || !Array.isArray(x.lines) || !x.lines.every(isLine)) return false
+  if (x.polys === undefined) return x.lines.length > 0
+  return Array.isArray(x.polys) && x.polys.length > 0 && x.polys.every((p) => Array.isArray(p) && p.length > 0 && p.every(isLine))
+}
+
+/** Km from a place to a shape of `shapeOf`, 0 inside its area. */
+export const shapeDistance = (shape, point) => nearest(shape, point)?.km ?? null
+
 /**
  * `data` is the app data plus `areas` from `loadAreas()`, `rivers` the lines of `riverPaths()`.
  * Returns `(target, {lat, lon})` -> {lat, lon, km} of the nearest point of the place, or null when the target is a
@@ -56,20 +118,10 @@ export function nearestOnLines({ lat, lon }, lines) {
  */
 export function measurer(data, rivers) {
   const known = new Map()
-  function shape(target) {
-    const key = `${target.kind}:${target.name}:${target.lat}:${target.lon}`
-    if (!known.has(key)) {
-      const area = target.kind === 'river' ? null : areaOf(target, data)
-      const lines = target.kind === 'river' ? rivers?.[target.name] : area && outline(area.polys)
-      known.set(key, lines?.length ? { lines, parts: area?.polys.map((p) => ({ polys: [p], box: bbox([p]) })) } : null)
-    }
-    return known.get(key)
-  }
-  return (target, { lat, lon }) => {
-    if (!target?.name || !target.kind) return null
-    const place = shape(target)
-    if (!place) return null
-    if (place.parts?.some((p) => contains(p, lat, lon))) return { lat, lon, km: 0 }
-    return nearestOnLines({ lat, lon }, place.lines)
+  return (target, point) => {
+    const key = `${target?.kind}:${target?.name}:${target?.lat}:${target?.lon}`
+    if (!known.has(key)) known.set(key, outlined(target, data, rivers))
+    const shape = known.get(key)
+    return shape && nearest(shape, point)
   }
 }

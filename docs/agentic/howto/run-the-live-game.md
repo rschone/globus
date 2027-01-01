@@ -1,0 +1,15 @@
+# Run the live game locally
+
+[Index](../README.md). Background: [live game](../features/live.md). For the real server see [deploy](deploy-the-live-game.md).
+
+1. Once: `cd server && npm install`.
+2. Server, in `server/`: `TEACHERS=teacher@example.com npm run dev` (port 8787, `-- --port N` changes it). It listens on this computer only. Without `TEACHERS` every address is approved in this trial mode.
+3. App, in the root, in a second terminal: `npm run dev`.
+4. For phones on the same network, instead: `TEACHERS=teacher@example.com npm run dev -- --lan` in `server/` and `npx vite --host` in the root. Open the computer's network address on the projector too, as the lobby shows the address it was opened at. With `--lan` and no `TEACHERS`, anyone on the network can create games.
+5. On a set press "Živá hra". The code is on the screen; no e-mail is sent.
+
+- `DEV_LOGIN` is set by `server/dev.mjs` only. Never set it on a deployment.
+- Five codes per address in 10 minutes; then wait, or start the server with an empty state.
+- `dev.mjs` allows the app's usual ports as origins; another one needs `ORIGINS=http://host:port`.
+- A server on another port than 8787 needs `VITE_LIVE_URL=http://host:port` for the app.
+- `node simulate.mjs` in `server/` plays a whole game with 30 children.

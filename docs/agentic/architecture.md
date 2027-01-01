@@ -2,7 +2,7 @@
 
 [Index](README.md)
 
-A static page with no backend. All data is files under `public/`, fetched by the browser.
+A static page. All data is files under `public/`, fetched by the browser. Only the [live game](features/live.md) has a backend, in `server/`, and the published page has it only when `LIVE_URL` is set.
 
 ## Module map
 
@@ -17,6 +17,8 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/labels.js` | `Labels`: HTML names over the canvas ([labels](features/labels.md)) |
 | `src/dom.js` | `h`, the element builder that never makes markup from strings |
 | `src/quiz/` | question sets: model, link codec, game state, builder and game screens ([tasks](features/tasks.md)) |
+| `src/live/` | the browser's side of a live game ([live game](features/live.md)) |
+| `server/` | the live game's server, with its own `package.json` |
 | `src/about.js` | "O aplikaci" dialog ([about](features/about.md)) |
 | `src/maps.js` | list of maps and `groups`, the themes of the map menu |
 | `src/menu.js` | `mountMenu`: the map button and its popover ([layout](features/layout.md)) |
@@ -43,7 +45,7 @@ A static page with no backend. All data is files under `public/`, fetched by the
 1. Create `Globe` and `Labels`, then `await loadData()`.
 2. Build the `app` object, the map menu and the tabs. Every tool's `mount` runs once here.
 3. Add the axis, pole labels and grid overlays. Wire globe events and controls.
-4. `await showMap(maps[0])`, then open a tab if none is open yet: tasks when the address carries a set, otherwise meridians and parallels.
+4. `await showMap(maps[0])`, then open a tab if none is open yet: the first whose `wants()` says so (tasks, for a set or a live game in the address or a held place), otherwise meridians and parallels.
 5. In dev mode only, set `window.app`.
 
 An error at start lands in `fail`. A map that fails to load shows its own message and the menu goes back to the map still on the globe. Both use the status line.
@@ -71,7 +73,7 @@ An error at start lands in `fail`. A map that fails to load shows its own messag
 | `globus-sets`, `globus-sets-damaged` | own question sets ([tasks](features/tasks.md)) |
 | `globus-play` | the unfinished game |
 
-Nothing is sent anywhere. Every access is inside `try`.
+Outside a live game the page sends nothing anywhere. Every access is inside `try`. A live game keeps its sign-in and its place in `sessionStorage` ([live game](features/live.md#what-is-stored-and-for-how-long)).
 
 ## Coordinates
 
@@ -115,7 +117,7 @@ Only currents and plate motion are map overlays. Other map content is painted by
 
 ## Module contracts
 
-**Tool** (listed in `tools` in `src/main.js`): `{id, name, mount(el, app), enter(), exit(), click(point)}`. `mount` builds the panel once. Each tool also has an entry `{short, icon}` in `src/icons.js`. `exit` must clear the `tool` overlay and pin. `click` receives every globe click while the tab is open.
+**Tool** (listed in `tools` in `src/main.js`): `{id, name, mount(el, app), enter(), exit(), click(point)}`. `mount` builds the panel once. Each tool also has an entry `{short, icon}` in `src/icons.js`. `exit` must clear the `tool` overlay and pin. An optional `wants()` opens the tab at start. `click` receives every globe click while the tab is open.
 
 **Map** (listed in `maps` in `src/maps.js`):
 

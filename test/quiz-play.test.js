@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  amountText, coordError, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, praise, pointsText,
+  amountText, coordError, crowdFit, forgetRun, liveLeft, pinText, podium, tally, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, praise, pointsText,
   saveRun, secondsLeft, sentence,
 } from '../src/quiz/play-logic.js'
 
@@ -96,4 +96,36 @@ test('a saved run keeps how many clues were uncovered', () => {
   const set = { title: 'a', questions: [{ id: 'x' }] }
   saveRun(storage, set, 'solo', { phase: 'question', index: 0, set, clues: { x: 3 } })
   assert.deepEqual(loadRun(storage, set, 'solo').state.clues, { x: 3 })
+})
+
+test('a PIN is read in two halves', () => {
+  assert.equal(pinText('483920'), '483 920')
+  assert.equal(pinText(undefined), '')
+})
+
+test('the time of a live question is the server clock, never below zero, none without a limit', () => {
+  assert.equal(liveLeft(10_000, 4000, 1000), 5000)
+  assert.equal(liveLeft(10_000, 20_000), 0)
+  assert.equal(liveLeft(null, 4000), null)
+})
+
+test('a class is counted by how each did, the silent too and the removed not', () => {
+  const players = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }]
+  const answer = (score) => ({ result: { score } })
+  assert.deepEqual(tally(players, { a: answer(1), b: answer(0.4), c: answer(0), gone: answer(1) }), { right: 1, partly: 1, wrong: 1, none: 1 })
+  assert.deepEqual(tally([], undefined), { right: 0, partly: 0, wrong: 0, none: 0 })
+})
+
+test('one far tap does not decide how a class is framed, one tap alone is shown', () => {
+  const tips = [10, 9000, 20, 30].map((km) => ({ result: { km } }))
+  assert.deepEqual(crowdFit(tips).map((t) => t.result.km), [10, 20, 30])
+  assert.equal(crowdFit(tips.slice(0, 1)).length, 1)
+  assert.deepEqual(crowdFit([]), [])
+})
+
+test('shared places stand on one step of the podium', () => {
+  const rows = [{ name: 'a', place: 1, points: 9 }, { name: 'b', place: 1, points: 9 }, { name: 'c', place: 3, points: 5 }, { name: 'd', place: 4, points: 1 }]
+  assert.deepEqual(podium(rows).map((s) => [s.place, s.rows.length]), [[1, 2], [3, 1]])
+  assert.deepEqual(podium([]), [])
+  assert.deepEqual(podium([{ name: 'a', place: 1, points: 0 }, { name: 'b', place: 1, points: 0 }]), [])
 })

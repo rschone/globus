@@ -5,7 +5,8 @@ import { areaOf } from '../src/areas.js'
 import { places } from '../src/places.js'
 import { hasShape, tolerance } from '../src/quiz/make.js'
 import { grade } from '../src/quiz/model.js'
-import { measurer, nearestOnLines } from '../src/quiz/reach.js'
+import { isShape, measurer, nearestOnLines, shapeDistance, shapeOf, shapesFor } from '../src/quiz/reach.js'
+import { MAX_SHAPE } from '../src/live/protocol.js'
 import samples from '../src/quiz/samples.js'
 
 const load = (name) => JSON.parse(fs.readFileSync(new URL(`../public/data/${name}.json`, import.meta.url), 'utf8'))
@@ -69,4 +70,54 @@ test('every place asked for in a ready set counts when tapped, and not from far 
     assert.ok(grade(q, q.target, { distance }).correct, q.text)
     assert.ok(grade(q, { lat: q.target.lat > 0 ? -50 : 50, lon: q.target.lon + 120 }, { distance }).score === 0, q.text)
   }
+})
+
+const sent = (target) => JSON.parse(JSON.stringify(shapeOf(target, data, load('river-paths'))))
+
+test('a shape sent to a server measures like the map', (t) => {
+  const rivers = load('river-paths')
+  let [largest, worst] = [0, 0]
+  for (const p of places.filter((x) => !x.dup)) {
+    const shape = shapeOf(p, data, rivers)
+    if (!shape) continue
+    assert.ok(isShape(shape), p.name)
+    largest = Math.max(largest, JSON.stringify(shape).length)
+  }
+  assert.ok(largest < MAX_SHAPE)
+  const country = (name) => ({ name, kind: 'country', lat: 60, lon: 90 })
+  for (const c of data.countries) largest = Math.max(largest, JSON.stringify(shapeOf(country(c.name), data)).length)
+  assert.ok(largest < MAX_SHAPE)
+  for (const target of [country('Rusko'), country('Kanada'), country('Fidži'), place('river', 'Nil'), place('ocean', 'Tichý oceán'), place('continent', 'Antarktida'), place('lake', 'Bajkal')]) {
+    const shape = sent(target)
+    assert.ok(shape, target.name)
+    for (let lat = -80; lat <= 80; lat += 20)
+      for (let lon = -180; lon <= 180; lon += 45) {
+        const [here, there] = [distance(target, lat, lon), shapeDistance(shape, { lat, lon })]
+        worst = Math.max(worst, Math.abs(here - there))
+      }
+  }
+  t.diagnostic(`largest shape ${largest} B, largest difference ${worst.toFixed(3)} km`)
+  assert.ok(worst < 0.2, `${worst}`)
+})
+
+test('points, towns and unknown places have no shape', () => {
+  for (const target of [null, {}, { lat: 1, lon: 1 }, place('city', 'Praha'), { name: 'Nikde', kind: 'river', lat: 0, lon: 0 }, { name: 'Nikde', kind: 'sea', lat: 0, lon: 0 }])
+    assert.equal(shapeOf(target, data, {}), null)
+  assert.equal(shapeOf(place('river', 'Nil'), data, undefined), null)
+  assert.equal(shapeOf(place('desert', 'Sahara'), undefined, undefined), null)
+})
+
+test('a set gives the shapes of its globe questions, clues included', () => {
+  const q = (id, more) => ({ id, type: 'globe', target: place('desert', 'Sahara'), ...more })
+  const out = shapesFor({ questions: [q('a'), q('b', { type: 'clues', by: 'globe' }), q('c', { type: 'clues', by: 'choice' }), q('d', { target: { lat: 0, lon: 0 } }), { id: 'e', type: 'number' }] }, data, {})
+  assert.deepEqual(Object.keys(out), ['a', 'b'])
+})
+
+test('a shape from outside is checked before it is measured', () => {
+  const ring = [[0, 0], [1, 0], [1, 1], [0, 0]]
+  assert.ok(isShape({ lines: [ring] }))
+  assert.ok(isShape({ lines: [], polys: [[ring]] }))
+  for (const bad of [null, [], {}, { lines: [] }, { lines: 'x' }, { lines: [[]] }, { lines: [[[0, NaN]]] }, { lines: [[[0, 91]]] }, { lines: [[[200, 0]]] }, { lines: [[['0', 0]]] },
+    { lines: [], polys: [] }, { lines: [], polys: [[]] }, { lines: [], polys: [[[]]] }, { lines: [], polys: 'x' }, { lines: [ring], polys: [null] }])
+    assert.equal(isShape(bad), false, JSON.stringify(bad))
 })

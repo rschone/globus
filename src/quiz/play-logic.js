@@ -112,6 +112,28 @@ export function inPlaceText(right, total, scored, short = false) {
   return right ? `${outOf(right, total)} ${plural(right, 'je', 'jsou', 'je')} na svém místě.` : 'Žádná položka není na svém místě.'
 }
 
+export const pinText = (pin) => String(pin ?? '').replace(/(\d{3})(?=\d)/g, '$1 ')
+
+/** Milliseconds a live question still has, by the server's clock (`offset` ahead of ours); null without a limit. */
+export const liveLeft = (endsAt, now, offset = 0) => (endsAt ? Math.max(0, endsAt - now - offset) : null)
+
+/** How a class did on one question: { right, partly, wrong, none } children. */
+export function tally(players, answers) {
+  const out = { right: 0, partly: 0, wrong: 0, none: 0 }
+  for (const { id } of players) {
+    const score = answers?.[id]?.result.score
+    out[score === undefined ? 'none' : score >= 1 ? 'right' : score > 0 ? 'partly' : 'wrong']++
+  }
+  return out
+}
+
+/** The nearer three quarters of the tips: one tap on the far side must not turn the whole map away from the truth. */
+export const crowdFit = (tips) =>
+  [...tips].sort((a, b) => (a.result.km ?? 0) - (b.result.km ?? 0)).slice(0, Math.ceil(tips.length * 0.75))
+
+/** The steps of the podium, each with everyone who shares it; nobody stands there without points. `rows` are standings, best first. */
+export const podium = (rows) => [1, 2, 3].map((place) => ({ place, rows: rows.filter((r) => r.place === place && r.points > 0) })).filter((s) => s.rows.length)
+
 /** Whole seconds left of a question, never below zero. */
 export const secondsLeft = (seconds, startedAt, now) => Math.max(0, Math.ceil(seconds - (now - startedAt) / 1000))
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validateSet } from '../src/quiz/model.js'
-import { MODES, create, reduce, standings, summary, view } from '../src/quiz/session.js'
+import { MODES, allAnswered, create, deadline, reduce, standings, summary, view } from '../src/quiz/session.js'
 import { localChannel } from '../src/quiz/channel.js'
 
 const set = validateSet({ v: 1, title: 'Sada', questions: [
@@ -14,6 +14,12 @@ const ctx = { inside: () => true, now: NOW }
 const run = (state, ...events) => events.reduce((s, e) => reduce(s, e, ctx), state)
 const game = (mode = 'teams', more) => create({ set, mode, players, seed: 5, ...more })
 const answer = (player, option, question = 'c') => ({ type: 'answer', player, question, answer: { option }, at: NOW })
+// A live game stores options and items in its own order: these find the ones the test means.
+const where = (state, id, list, i) => {
+  const from = [...set.questions, ...newer.questions].find((q) => q.id === id)[list][i].text
+  return state.set.questions.find((q) => q.id === id)[list].findIndex((o) => o.text === from)
+}
+const pick = (state, player, option, question = 'c') => answer(player, where(state, question, 'options', option), question)
 const start = { type: 'start' }
 const reveal = { type: 'reveal' }
 const next = { type: 'next' }
@@ -25,7 +31,7 @@ const frozen = (x) => {
 test('a whole game in each mode, without mutation, as plain JSON', () => {
   for (const mode of MODES) {
     let s = frozen(game(mode))
-    const events = [start, answer('a', 0), answer('b', 1), reveal, next,
+    const events = [start, pick(s, 'a', 0), pick(s, 'b', 1), reveal, next,
       { type: 'answer', player: 'a', question: 'g', answer: { lat: 20, lon: 0 } }, reveal, next]
     for (const e of events) {
       s = frozen(reduce(s, e, ctx))
@@ -48,7 +54,7 @@ test('join twice, join late, refuse a bad player', () => {
   let s = run(game('live'), join('x'), join('x'))
   assert.equal(s.players.length, 3)
   for (const player of [null, {}, { id: '__proto__' }, { id: 5 }]) assert.equal(reduce(s, { type: 'join', player }, ctx), s)
-  s = run(s, start, join('late'), answer('late', 0), reveal)
+  s = run(s, start, join('late'), pick(s, 'late', 0), reveal)
   assert.equal(standings(s)[0].id, 'late')
   assert.equal(run(game(), join('x')).players[2].name, 'x')
 })
@@ -75,9 +81,11 @@ test('only the usable fields of an answer are kept', () => {
 })
 
 test('a player leaving mid-question drops out, and can come back', () => {
-  let s = run(game('live'), start, answer('b', 0), { type: 'leave', id: 'b' })
+  let s = game('live')
+  s = run(s, start, pick(s, 'b', 0), { type: 'leave', id: 'b' })
   assert.deepEqual(view(s, 'host').players.map((p) => p.id), ['a'])
-  assert.equal(reduce(s, answer('b', 1), ctx), s)
+  assert.equal(reduce(s, pick(s, 'b', 1), ctx), s)
+  assert.deepEqual(view(s, 'host').answered, [])
   assert.equal(reduce(s, { type: 'leave', id: 'b' }, ctx), s)
   assert.deepEqual(standings(run(s, reveal)).map((r) => r.id), ['a'])
   s = run(s, { type: 'join', player: players[1] }, reveal)
@@ -106,7 +114,7 @@ test('adjust moves points', () => {
 })
 
 test('host time decides: speed points, and late answers in a live game', () => {
-  const at = (state, ms) => reduce(state, { ...answer('a', 0), at: 0 }, { ...ctx, now: NOW + ms })
+  const at = (state, ms) => reduce(state, { ...pick(state, 'a', 0), at: 0 }, { ...ctx, now: NOW + ms })
   const fast = run(game('live', { speed: true }), start)
   assert.equal(at(fast, 15000).answers.c.a.points, 750)
   assert.equal(at(fast, 30500).answers.c.a.points, 500)
@@ -122,31 +130,37 @@ const keys = (x, out = []) => {
 }
 
 test('before reveal no view says anything about the answer', () => {
-  const s = run(game('live'), start, answer('a', 0), answer('b', 1))
+  let s = game('live')
+  s = run(s, start, pick(s, 'a', 0), pick(s, 'b', 1))
   for (const [role, id] of [['player', 'a'], ['player', 'b'], ['host'], ['player']]) {
     const v = view(s, role, id)
-    assert.deepEqual(v.answered, ['a', 'b'])
+    const seen = role === 'host' ? ['a', 'b'] : id ? [id] : []
+    assert.deepEqual(v.answered, seen)
+    assert.deepEqual(v.players.map((p) => p.id), seen.length ? seen : [])
     for (const key of keys(v)) assert.ok(!['correct', 'value', 'explain', 'full', 'zero', 'lat', 'lon', 'target', 'result', 'points', 'score'].includes(key), key)
     assert.doesNotMatch(JSON.stringify(v), /tajné/)
     assert.deepEqual([v.solution, v.answers, v.standings, v.summary], [null, null, null, null])
   }
-  assert.deepEqual(view(s, 'player', 'a').mine, { option: 0 })
+  assert.deepEqual(view(s, 'player', 'a').mine, pick(s, 'a', 0).answer)
   assert.equal(view(s, 'player', 'zzz').mine, null)
   assert.equal(view(s, 'host').mine, null)
   assert.equal(view(s, 'host').endsAt, NOW + 30000)
 })
 
 test('after reveal a player sees the solution and only their own answer', () => {
-  const s = run(game('live'), start, answer('a', 0), answer('b', 1), reveal)
-  assert.equal(view(s, 'player', 'b').solution.correct, 0)
+  let s = game('live')
+  s = run(s, start, pick(s, 'a', 0), pick(s, 'b', 1), reveal)
+  const { solution } = view(s, 'player', 'b')
+  assert.equal(solution.options[solution.correct].text, 'ano')
+  assert.deepEqual(view(s, 'player', 'b').standings.map((r) => [r.id, r.place]), [['b', 2]])
   assert.deepEqual(Object.keys(view(s, 'player', 'b').answers), ['b'])
   assert.deepEqual(Object.keys(view(s, 'host').answers), ['a', 'b'])
   const end = run(s, { type: 'end' })
   assert.deepEqual(view(end, 'player', 'b').summary[0].wrong.map((w) => w.player), ['b'])
   assert.deepEqual(view(end, 'player', 'b').summary[0].right, [])
   const v = view(s, 'host')
-  v.solution.correct = 2
-  assert.equal(s.set.questions[0].correct, 0)
+  v.solution.options[0].text = 'x'
+  assert.notEqual(s.set.questions[0].options[0].text, 'x')
 })
 
 test('a lobby view has no question', () => {
@@ -185,7 +199,8 @@ const strings = (x, out = []) => {
 test('a game with the new types in each mode stays plain JSON', () => {
   for (const mode of MODES) {
     let s = frozen(newGame(mode))
-    for (const e of [start, clue, answer('a', 0, 'k'), reveal, next, { type: 'answer', player: 'a', question: 'o', answer: { order: [2, 0, 1] } }, reveal, next,
+    const order = [2, 0, 1].map((i) => where(s, 'o', 'items', i))
+    for (const e of [start, clue, pick(s, 'a', 0, 'k'), reveal, next, { type: 'answer', player: 'a', question: 'o', answer: { order } }, reveal, next,
       { type: 'answer', player: 'b', question: 'kg', answer: { lat: 1, lon: 1 } }, reveal, next]) {
       s = frozen(reduce(s, e, ctx))
       assert.deepEqual(JSON.parse(JSON.stringify(s)), s)
@@ -218,8 +233,8 @@ test('an answer keeps the clue count of its own moment', () => {
   assert.equal(s.answers.k.a.clues, 1)
   s = run(s, answer('a', 0, 'k'), reveal)
   assert.deepEqual([s.answers.k.a.clues, s.answers.k.a.points, s.answers.k.b.clues, s.answers.k.b.points], [3, 500, 1, 1000])
-  const slow = reduce(run(newGame('live', { speed: true, set: { ...newer, questions: [{ ...newer.questions[0], seconds: 30 }] } }), start, clue, clue),
-    answer('a', 0, 'k'), { ...ctx, now: NOW + 30000 })
+  const timed = run(newGame('live', { speed: true, seconds: 30 }), start, clue, clue)
+  const slow = reduce(timed, pick(timed, 'a', 0, 'k'), { ...ctx, now: NOW + 30000 })
   assert.equal(slow.answers.k.a.points, 250)
 })
 
@@ -258,4 +273,82 @@ test('a run saved before clues existed goes on, and a saved count comes back', (
   assert.equal(reduce(bare, clue, ctx).clues.k, 2)
   const saved = JSON.parse(JSON.stringify(run(newGame(), start, clue)))
   assert.equal(view(saved, 'host').clues.texts.length, 2)
+})
+
+const join = (id, name = id) => ({ type: 'join', player: { id, name } })
+
+test('a live game stores options and items in an order that says nothing', () => {
+  const places = new Set()
+  const solved = new Set()
+  for (let n = 0; n < 200; n++) {
+    const s = create({ set, mode: 'live' })
+    const q = s.set.questions[0]
+    assert.equal(q.options[q.correct].text, 'ano')
+    assert.equal(q.options.find((o) => o.text === 'ano').lat, 1)
+    places.add(q.correct)
+    const o = create({ set: newer, mode: 'live' }).set.questions[1]
+    assert.deepEqual(o.correct.map((i) => o.items[i].text), ['c', 'a', 'b'])
+    solved.add(o.correct.join(''))
+  }
+  assert.equal(places.size, 3)
+  assert.equal(solved.size, 6)
+  assert.deepEqual(game('teams').set, set)
+  assert.deepEqual(game('solo').set, set)
+  assert.equal(set.questions[0].correct, 0)
+})
+
+test('the time of every question can be set for one game', () => {
+  const seconds = (more) => create({ set, ...more }).set.questions.map((q) => q.seconds)
+  assert.deepEqual(seconds({}), [30, null])
+  assert.deepEqual(seconds({ seconds: null }), [30, null])
+  assert.deepEqual(seconds({ seconds: 60 }), [60, 60])
+  assert.deepEqual(seconds({ seconds: 0 }), [null, null])
+  for (const bad of [5, 301, 20.5, '20', NaN, -1]) assert.deepEqual(seconds({ seconds: bad }), [30, null], String(bad))
+})
+
+test('late joiners are not missing earlier questions, and nobody joins a finished game', () => {
+  let s = run(game('live'), start, reveal, join('mid'), next, join('second'), reveal)
+  assert.deepEqual(summary(s).map((r) => r.missing), [['a', 'b'], ['a', 'b', 'mid', 'second']])
+  s = run(s, { type: 'end' })
+  assert.equal(reduce(s, join('after'), ctx), s)
+})
+
+test('a removed player leaves the counts, the reveal and the summary', () => {
+  let s = game('live')
+  s = run(s, start, pick(s, 'a', 0), pick(s, 'b', 1), { type: 'leave', id: 'b' }, reveal)
+  assert.deepEqual(Object.keys(view(s, 'host').answers), ['a'])
+  assert.deepEqual(summary(s)[0].wrong, [])
+  assert.deepEqual(view(s, 'player', 'b').players, [])
+})
+
+test('a live game holds 100 players, not counting those removed', () => {
+  let s = create({ set, mode: 'live' })
+  for (let i = 0; i < 100; i++) s = reduce(s, join(`p${i}`), ctx)
+  assert.equal(reduce(s, join('over'), ctx), s)
+  s = run(s, { type: 'leave', id: 'p0' }, join('over'))
+  assert.equal(s.players.length, 100)
+})
+
+test('everyone connected has answered', () => {
+  let s = game('live')
+  assert.equal(allAnswered(s, ['a']), false)
+  s = run(s, start)
+  assert.equal(allAnswered(s, []), false)
+  assert.equal(allAnswered(s, ['nobody']), false)
+  s = run(s, pick(s, 'a', 0))
+  assert.equal(allAnswered(s, ['a']), true)
+  assert.equal(allAnswered(s, new Set(['a', 'nobody'])), true)
+  assert.equal(allAnswered(s, ['a', 'b']), false)
+  assert.equal(allAnswered(run(s, { type: 'leave', id: 'b' }), ['a', 'b']), true)
+  assert.equal(allAnswered(run(s, reveal), ['a']), false)
+})
+
+test('the deadline is the time limit and the grace, and answers in the grace still count', () => {
+  assert.equal(deadline(game('live')), null)
+  const s = run(game('live'), start)
+  assert.equal(deadline(s), NOW + 31000)
+  assert.equal(reduce(s, pick(s, 'a', 0), { ...ctx, now: deadline(s) }).answers.c.a.points, 1000)
+  assert.equal(reduce(s, pick(s, 'a', 0), { ...ctx, now: deadline(s) + 1 }), s)
+  assert.equal(deadline(run(s, reveal)), null)
+  assert.equal(deadline(run(s, reveal, next)), null)
 })

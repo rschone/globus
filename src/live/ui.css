@@ -1,0 +1,30 @@
+.live form { display: grid; gap: 10px; }
+.live input:not([type=checkbox]) { width: 100%; min-height: 2.75rem; font: inherit; font-size: 1.15rem; border: 2px solid var(--line); border-radius: 9px; padding: 6px 10px; }
+.live-check { display: flex; gap: 8px; align-items: center; min-height: 2.75rem; }
+.live-check input { width: 1.3rem; height: 1.3rem; flex: none; }
+.live-devcode { font-size: 1.3rem; letter-spacing: .1em; }
+.live-me { font-size: 1.8rem; font-weight: 800; overflow-wrap: anywhere; }
+
+/* The host's lobby is read from the back of a classroom, so it takes the whole window. */
+.live.live-screen { position: fixed; inset: 0; z-index: 50; overflow: auto; background: #fff; padding: 3vh 4vw; text-align: center; align-content: start; justify-items: center; }
+.live-screen h3 { font-size: clamp(1.2rem, 3vw, 2rem); overflow-wrap: anywhere; }
+.live-how { font-size: clamp(1rem, 2.4vw, 1.6rem); overflow-wrap: anywhere; }
+.live-pin { font-size: clamp(3.5rem, 17vw, 13rem); font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; margin: 2vh 0; }
+.live-count { font-size: clamp(1.1rem, 2.4vw, 1.6rem); font-weight: 700; }
+.live-names { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.live-names li { display: flex; align-items: center; gap: 8px; max-width: 100%; border: 2px solid var(--line); border-radius: 10px; padding: 2px 2px 2px 12px; font-size: 1.15rem; font-weight: 650; overflow-wrap: anywhere; }
+.live-names li.away { color: var(--muted); border-style: dashed; }
+.live-names button { min-width: 2.75rem; min-height: 2.75rem; border: 0; border-radius: 8px; background: var(--tint); }
+.live-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; position: sticky; bottom: 0; background: #fff; padding: 10px; }
+.build .live-actions button { font-size: 1.2rem; min-width: 12rem; }
+
+/* A child who is joining gets nothing to wander off to. */
+body.live-joining :is(#map-open, .toggles, #tabs, #about-open) { display: none; }
+/* Where a keyboard leaves little room the form takes the whole screen. The globe is only made invisible:
+   it has to keep its size for the game. */
+@media (max-width: 800px) and (orientation: portrait), (max-height: 500px) {
+  body.live-joining #stage { visibility: hidden; }
+  body.live-joining #panel { position: fixed; inset: 0; z-index: 20; padding: 10px 16px; }
+  body.live-joining #head { display: none; }
+  body.live-joining .tool, body.live-joining .live, body.live-joining .live form { gap: 8px; }
+}

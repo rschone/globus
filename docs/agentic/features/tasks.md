@@ -77,7 +77,7 @@ Limits and checks are in `validateSet`. It rebuilds a set from known fields only
 |---|---|
 | `solo` | one player answers and sees the result at once |
 | `teams` | one projector: the game asks for team names, teams answer in turn, the host reveals and may adjust points |
-| `live` | only in `src/quiz/session.js`; no screen exists |
+| `live` | a projector and the children's devices, with a server ([live game](live.md)) |
 
 The game takes the whole panel: tabs, map menu and name switches are hidden until it ends, and the map and the names are then put back.
 
@@ -116,9 +116,9 @@ The game takes the whole panel: tabs, map menu and name switches are hidden unti
 - The text of a link is untrusted: only `decode` output is used, shown with `textContent`.
 - The link is made before the copy button is pressed, because Safari copies only straight from a tap.
 
-## Live game later
+## Live game
 
-Only two things are new: a channel with the same `send`, `subscribe`, `close` that runs `reduce` on a server, and a join screen (code, nickname). `view(state, 'player', id)` already hides answers before the reveal. The share screen in `src/tools/tasks.js` is where it starts.
+The same sets and rules with children on their own devices, run locally only: [live game](live.md).
 
 ## Tests
 
