@@ -7,6 +7,7 @@ const BASE = import.meta.env?.BASE_URL ?? '/'
 const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`
 const escape = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
+const CCBY = a('https://creativecommons.org/licenses/by/4.0/deed.cs', 'CC BY 4.0')
 const ODBL = a('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL 1.0')
 
 // Each entry: [what it is used for, the source and its licence]. Required notices keep their original wording.
@@ -33,6 +34,13 @@ const SOURCES = [
   ['Hranice litosférických desek', `Peter Bird, model PB2002 (2003); data ${a('https://github.com/fraxen/tectonicplates', 'Hugo Ahlenius, Nordpil')}, licence ${a('https://opendatacommons.org/licenses/by/1-0/', 'ODC-By 1.0')}, upraveno.
     <span lang="en">Contains information from the PB2002 plate boundaries dataset which is made available under the ODC Attribution License.</span>`],
   ['Pohyb desek', `Model NNR-MORVEL56: ${a('https://doi.org/10.1029/2011GC003751', 'Argus, Gordon, DeMets (2011)')}.`],
+  ['Teplota a srážky', `CRU CL 2.0, ${a('https://crudata.uea.ac.uk/cru/data/hrg/', 'Climatic Research Unit, University of East Anglia')}; ${a('https://doi.org/10.3354/cr021001', 'New, Lister, Hulme, Makin (2002)')}, licence ${ODBL}. Průměry z let 1961 až 1990.
+    Data jsme zjednodušili a nabízíme je dál pod stejnou licencí: ${[['january.png', 'leden'], ['july.png', 'červenec'], ['rain.png', 'srážky'], ['cities.json', 'města']].map(([f, t]) => a(`${BASE}data/atlas/${f}`, t)).join(', ')}.`],
+  ['Přírodní krajiny', `${a('https://ecoregions.appspot.com/', 'Ecoregions 2017')}, RESOLVE; ${a('https://doi.org/10.1093/biosci/bix014', 'Dinerstein a kol. (2017)')}, licence ${CCBY}, zjednodušeno do 12 skupin.`],
+  ['Hustota zalidnění', `${a('https://doi.org/10.5258/SOTON/WP00647', 'WorldPop a CIESIN, Columbia University (2018)')}, odhad pro rok 2020, licence ${CCBY}, přepočítáno na hustotu.`],
+  ['Zemětřesení', `Earthquake catalog courtesy of the ${a('https://earthquake.usgs.gov/', 'U.S. Geological Survey')}.`],
+  ['Sopky', `NOAA NCEI, ${a('https://doi.org/10.7289/V5JW8BSH', 'Global Volcano Locations Database')}.`],
+  ['Noční světla', `Black Marble 2016, ${a('https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/', 'NASA Earth Observatory')}.`],
   ['Písmo', `Atkinson Hyperlegible Next, ${a(`${BASE}licences/atkinson-hyperlegible-next.txt`, 'licence SIL OFL 1.1')}.`],
   ['Kreslení glóbu', `${a('https://threejs.org', 'three.js')}, ${a(`${BASE}licences/three.txt`, 'licence MIT')}.`],
   ['Odkazy a část rekordů', `${a('https://cs.wikipedia.org', 'Wikipedie')}, texty pod licencí ${a('https://creativecommons.org/licenses/by-sa/4.0/deed.cs', 'CC BY-SA 4.0')}.`],

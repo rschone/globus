@@ -1,10 +1,16 @@
 # Layout and responsiveness
 
-[Index](../README.md). Files: `index.html`, `src/style.css`, `src/records.css`, `src/tools/time.css`, `src/layers/water.css`, `src/layers/plates.css`.
+[Index](../README.md). Files: `index.html`, `src/style.css`, `src/records.css`, `src/tools/time.css`, `src/menu.js`, `src/layers/grids.css`, `src/layers/water.css`, `src/layers/plates.css`.
 
 ## What the user sees
 
-A side panel (map menu, checkboxes, tabs) and the globe stage with view buttons, status line, scale bar, coordinate readout and a collapsible legend.
+A side panel (map button, checkboxes, tabs) and the globe stage with view buttons, status line, scale bar, coordinate readout and a collapsible legend.
+
+## Map menu (`src/menu.js`)
+
+- The button shows the current map. It opens a popover with all maps under their `groups` headings, in as many columns as fit, scrolling when too tall.
+- The popover is placed at the button, kept inside the window, and closes on a window resize. Browsers without popovers get the same menu through the `hidden` attribute (`src/menu.js`).
+- Arrow keys try maps one after another with the menu open; a click or Enter chooses and closes.
 
 ## How it adapts
 
@@ -19,7 +25,7 @@ A side panel (map menu, checkboxes, tabs) and the globe stage with view buttons,
 
 ## Accessibility already in place
 
-Keyboard control of the globe and tabs, a combobox pattern for search suggestions, visible focus outline, live regions for cards and status, reduced motion respected by flights and current animation, non-colour cues for currents and plate boundaries.
+Keyboard control of the globe and tabs, a combobox pattern for search suggestions, a radio group for the map menu and the month switch, visible focus outline, live regions for cards and status, reduced motion respected by flights and current animation, non-colour cues for currents and plate boundaries.
 
 ## Constraints and edge cases
 

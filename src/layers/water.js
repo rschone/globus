@@ -77,7 +77,7 @@ function choose(id) {
 }
 
 const map = {
-  id: 'water',
+  id: 'water', group: 'water',
   name: 'Oceány a vodstvo',
   swatch: `linear-gradient(115deg,${LAND} 34%,#7ab8db 34% 58%,${WARM} 58% 66%,#4f97c6 66% 80%,#2c6fa3 80%)`,
   image: 'terrain.jpg',

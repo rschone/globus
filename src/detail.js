@@ -205,8 +205,8 @@ export class Detail {
     const screenPpd = ((stage.clientHeight * dpr) / (2 * Math.tan((camera.fov * RAD) / 2) * (camera.position.length() - 1))) * RAD
     const long = Math.max(stage.clientWidth, stage.clientHeight) * dpr
     const cap = Math.min(renderer.capabilities.maxTextureSize, 4096, Math.max(2048, Math.ceil(long * 1.4)))
-    // The satellite picture is coarser than the drawn maps, so its tiles pay off sooner.
-    return plan(visibleWindow(camera), screenPpd, cap, map.image === 'satellite.jpg' ? BASE_PPD / 1.5 : BASE_PPD)
+    // Satellite pictures are coarser than the drawn maps, so their tiles pay off sooner.
+    return plan(visibleWindow(camera), screenPpd, cap, map.coarse ? BASE_PPD / 1.5 : BASE_PPD)
   }
 
   async update() {

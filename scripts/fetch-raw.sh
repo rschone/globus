@@ -1,6 +1,6 @@
 #!/bin/sh
 # Downloads the sources of the map data into raw/ and prepares Python. Skips what is already there.
-# Run from the project root; needs curl, unzip, python3 and npm install done. About 600 MB.
+# Run from the project root; needs curl, unzip, python3 and npm install done. About 1.5 GB.
 set -eu
 mkdir -p raw/tiles
 get() { [ -s "raw/$1" ] || { echo "$1"; curl -fsSL --retry 3 -o "raw/$1.part" "$2" && mv "raw/$1.part" "raw/$1"; }; }
@@ -29,6 +29,19 @@ if [ "$(find raw/tiles -name '*.png' | wc -l)" -lt 1024 ]; then
   done; done > raw/tiles.cfg
   curl -fsSL --parallel --parallel-max 24 --retry 3 -K raw/tiles.cfg
 fi
+
+# Thematic maps (build-atlas.py).
+for f in tmp pre; do get "cru_$f.dat.gz" "https://crudata.uea.ac.uk/cru/data/hrg/tmc/grid_10min_$f.dat.gz"; done
+get ecoregions.zip https://storage.googleapis.com/teow2016/Ecoregions2017.zip
+[ -s raw/eco/Ecoregions2017.shp ] || unzip -oq raw/ecoregions.zip -d raw/eco
+get night.jpg https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg
+QUAKES="https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson"
+get quakes.json "$QUAKES&starttime=1976-01-01&endtime=2026-01-01&minmagnitude=6.5"
+get quakes-great.json "$QUAKES&starttime=1900-01-01&endtime=1976-01-01&minmagnitude=8.3"
+for page in $(seq 1 9); do
+  get "volcanoes-$page.json" "https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/volcanolocs?page=$page&itemsPerPage=200"
+done
+get worldpop.tif https://data.worldpop.org/GIS/Population/Global_2000_2020/2020/0_Mosaicked/ppp_2020_1km_Aggregated.tif
 
 [ -x raw/venv/bin/python ] || python3 -m venv raw/venv
 raw/venv/bin/python -c 'import numpy, PIL' 2>/dev/null || raw/venv/bin/pip install -q -r scripts/requirements.txt

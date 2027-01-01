@@ -171,7 +171,8 @@ def main():
     with ThreadPoolExecutor(24) as pool:
         list(pool.map(download, missing))
 
-    shutil.rmtree(OUT, ignore_errors=True)
+    for part in ("terrain", "satellite"):
+        shutil.rmtree(f"{OUT}/{part}", ignore_errors=True)
     countries = rings("raw/ne_10m_admin_0_countries.geojson")
     glaciers = rings("raw/ne_50m_glaciated_areas.geojson")
     index = {"terrain": [], "satellite": []}
@@ -188,6 +189,10 @@ def main():
     for x, y in todo:
         save(bm.crop((x * 1080, y * 1080, (x + 1) * 1080, (y + 1) * 1080)), f"{OUT}/satellite/0", x, y, 80)
     index["satellite"].append({"dir": "satellite/0", "deg": 18, "px": 1080, "tiles": [f"{x}_{y}" for x, y in todo]})
+    # build-atlas.py keeps its own pictures in the same index.
+    if os.path.exists(f"{OUT}/index.json"):
+        with open(f"{OUT}/index.json") as f:
+            index = {**json.load(f), **index}
     with open(f"{OUT}/index.json", "w") as f:
         json.dump(index, f, separators=(",", ":"))
 

@@ -1,8 +1,19 @@
 # Glóbus pro základní školy
 
-Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem základních škol. Umí přepínat mapy (terén, voda a mořské proudy, státy, časová pásma, podnebné pásy, litosférické desky, snímek z vesmíru), vysvětluje světové strany, poledníky a rovnoběžky, hledá místa podle názvu nebo souřadnic, krok za krokem počítá časový rozdíl dvou míst a ukazuje zeměpisné rekordy se zkoušením.
+Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem základních škol. Umí přepínat mapy, vysvětluje světové strany, poledníky a rovnoběžky, hledá místa podle názvu nebo souřadnic, krok za krokem počítá časový rozdíl dvou míst a ukazuje zeměpisné rekordy se zkoušením.
 
-Aplikace zatím běží jen lokálně, na webu zveřejněná není.
+Aplikace je zveřejněná na https://rschone.github.io/globus/. Nové úpravy se tam dostanou až po ručním zveřejnění.
+
+## Mapy
+
+| Téma | Mapy |
+|---|---|
+| Povrch a nitro Země | terén, litosférické desky, zemětřesení a sopky |
+| Podnebí | podnebné pásy, teplota, srážky |
+| Voda | oceány, vodstvo a mořské proudy |
+| Živá příroda | přírodní krajiny |
+| Lidé a státy | státy, časová pásma, hustota zalidnění |
+| Celá Země | snímek z vesmíru, noční světla |
 
 ## Spuštění
 

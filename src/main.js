@@ -5,6 +5,7 @@ import { loadData } from './data.js'
 import { Globe, axis, line, meridian, parallel } from './globe.js'
 import { Labels } from './labels.js'
 import { maps } from './maps.js'
+import { mountMenu } from './menu.js'
 import { formatPoint } from './geo.js'
 import directions from './tools/directions.js'
 import lines from './tools/lines.js'
@@ -42,9 +43,30 @@ async function start() {
     map.mount?.(app, $('#legend'))
     status.hidden = true
   }
-  const guarded = (map) => showMap(map).catch(fail)
-  $('#maps').innerHTML = maps.map((m, i) => `<label><input type="radio" name="map" value="${m.id}" ${i ? '' : 'checked'}><i style="background:${m.swatch}"></i><span>${m.name}</span></label>`).join('')
-  $('#maps').onchange = (e) => guarded(maps.find((m) => m.id === e.target.value))
+  /** Paints the shown map again after its own control changed what it draws. */
+  app.redraw = async () => {
+    const { map } = app
+    const shown = () => map === app.map && $('[name=map]:checked').value === map.id
+    try {
+      await map.load?.()
+      if (!shown()) return
+      await globe.setMap(map, data)
+      if (!shown()) return
+      labels.setMap(map.labels(data))
+      status.hidden = true
+    } catch (e) { if (shown()) missing(e) }
+  }
+  const missing = (e) => {
+    console.error(e)
+    status.textContent = 'Mapu se nepodařilo stáhnout. Zkontroluj připojení a zkus to znovu.'
+    status.hidden = false
+  }
+  const mark = mountMenu($('#map-open'), $('#maps'), (map) => showMap(map).catch((e) => {
+    if ($('[name=map]:checked').value !== map.id) return
+    // The globe still shows the map before, so the menu has to say so.
+    mark(app.map)
+    missing(e)
+  }))
 
   $('#tabs').innerHTML = tools.map((t) => `<button type="button" role="tab" id="tab-${t.id}" aria-controls="tool-${t.id}">${t.name}</button>`).join('')
   for (const t of tools) {

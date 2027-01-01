@@ -91,16 +91,18 @@ const KEY = [
   [swatch(stroke('#fff', 7) + stroke(INK, 4, 'stroke-dasharray="9 5"')), '<b>Posouvají se</b> podél sebe.'],
 ]
 
+export async function loadPlates() {
+  if (source) return source
+  const r = await fetch(`${import.meta.env.BASE_URL}data/plates.json`)
+  if (!r.ok) throw new Error(`plates.json: ${r.status}`)
+  const json = await r.json()
+  json.plates = json.plates.map((p) => ({ ...p, list: [p] }))
+  return (source = json)
+}
+
 export default {
-  id: 'plates', name: 'Litosférické desky', swatch: 'conic-gradient(#e8b48c 30%,#b9cf9b 0 60%,#9fc6d8 0)',
-  async load() {
-    if (source) return
-    const r = await fetch(`${import.meta.env.BASE_URL}data/plates.json`)
-    if (!r.ok) throw new Error(`plates.json: ${r.status}`)
-    const json = await r.json()
-    json.plates = json.plates.map((p) => ({ ...p, list: [p] }))
-    source = json
-  },
+  id: 'plates', name: 'Litosférické desky', group: 'relief', swatch: 'conic-gradient(#e8b48c 30%,#b9cf9b 0 60%,#9fc6d8 0)',
+  load: loadPlates,
   draw(ctx, W, H, data) {
     const paintPlates = () => {
       for (const p of source.plates) {

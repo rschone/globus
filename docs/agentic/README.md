@@ -34,6 +34,10 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | I want to change | Read | Files |
 |---|---|---|
 | map colours, legend, explanation | [maps](features/maps.md) | `src/maps.js`, `src/paint.js` |
+| temperature, rain, population | [maps](features/maps.md) | `src/layers/grids.js`, `scripts/build-atlas.py` |
+| natural landscapes | [maps](features/maps.md) | `src/layers/biomes.js` |
+| earthquakes and volcanoes | [maps](features/maps.md) | `src/layers/quakes.js`, `src/layers/quakes-data.js` |
+| map menu, themes | [layout](features/layout.md) | `src/menu.js`, `src/maps.js` |
 | water and currents | [maps](features/maps.md) | `src/layers/water.js`, `src/layers/currents.js` |
 | lithospheric plates | [maps](features/maps.md) | `src/layers/plates.js`, `src/layers/plates-data.js` |
 | zoom, dragging, flying, sharpness | [globe and zoom](features/globe-and-zoom.md) | `src/globe.js`, `src/detail.js` |

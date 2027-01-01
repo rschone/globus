@@ -1,7 +1,10 @@
 import { POLAR, TROPIC, belt } from './geo.js'
 import { clock, formatOffset } from './data.js'
 import { INK, borders, colorRow, kinds, pathOf, towns, water } from './paint.js'
+import biomesMap from './layers/biomes.js'
+import { people, rain, temperature } from './layers/grids.js'
 import platesMap from './layers/plates.js'
+import quakesMap from './layers/quakes.js'
 import waterMap from './layers/water.js'
 
 const COUNTRY_COLORS = ['#f6c9a8', '#f3e19c', '#c3dca2', '#a9d6c8', '#c6c1e6', '#efb9c6', '#dcc9a6']
@@ -31,9 +34,14 @@ function zoneLabels(data) {
   ]
 }
 
+/** Themes of the map menu, in order. Every map names its `group`. */
+export const groups = {
+  relief: 'Povrch a nitro Země', climate: 'Podnebí', water: 'Voda', nature: 'Živá příroda', people: 'Lidé a státy', earth: 'Celá Země',
+}
+
 export const maps = [
   {
-    id: 'terrain', name: 'Terénní', swatch: 'linear-gradient(#5a9fcc 34%,#8cc084 34% 58%,#f3dc95 58% 78%,#bf7a45 78%)', image: 'terrain.jpg',
+    id: 'terrain', name: 'Terénní', group: 'relief', swatch: 'linear-gradient(#5a9fcc 34%,#8cc084 34% 58%,#f3dc95 58% 78%,#bf7a45 78%)', image: 'terrain.jpg',
     draw: (ctx, W, H, data) => water(ctx, W, H, data, '#5a9fcc', { maxRank: 5, scale: 0.7 }),
     labels: () => [
       ...kinds('range', 'plain', 'desert', 'peak', 'ocean'),
@@ -46,7 +54,7 @@ export const maps = [
   },
   waterMap,
   {
-    id: 'political', name: 'Státy', swatch: 'conic-gradient(#f3e19c 25%,#efb9c6 0 50%,#a9d6c8 0 75%,#f6c9a8 0)',
+    id: 'political', name: 'Státy', group: 'people', swatch: 'conic-gradient(#f3e19c 25%,#efb9c6 0 50%,#a9d6c8 0 75%,#f6c9a8 0)',
     draw(ctx, W, H, data) {
       ctx.fillStyle = '#cfe6f2'; ctx.fillRect(0, 0, W, H)
       for (const c of data.countries) {
@@ -61,7 +69,7 @@ export const maps = [
     legend: () => '',
   },
   {
-    id: 'time', name: 'Časová pásma', swatch: `linear-gradient(90deg,${ZONE_COLORS.map((c, i) => `${c} ${i * 17}% ${(i + 1) * 17}%`).join(',')})`,
+    id: 'time', name: 'Časová pásma', group: 'people', swatch: `linear-gradient(90deg,${ZONE_COLORS.map((c, i) => `${c} ${i * 17}% ${(i + 1) * 17}%`).join(',')})`,
     draw(ctx, W, H, data) {
       for (const z of [...data.timezones].reverse()) {
         const whole = Number.isInteger(z.offset)
@@ -90,7 +98,7 @@ export const maps = [
     legend: () => colorRow([['repeating-linear-gradient(#f2a7a0 0 4px,#f7cf8b 4px 8px)', 'pruhy: posun není na celé hodiny (třeba Indie +5:30)'], [`linear-gradient(90deg,${ZONE_COLORS.join(',')})`, 'barvy jen oddělují sousední pásma, po šesti se opakují']]),
   },
   {
-    id: 'climate', name: 'Podnebné pásy', swatch: 'linear-gradient(#b9d3ea 18%,#8fbf6a 18% 36%,#f0a04b 36% 64%,#8fbf6a 64% 82%,#b9d3ea 82%)',
+    id: 'climate', name: 'Podnebné pásy', group: 'climate', swatch: 'linear-gradient(#b9d3ea 18%,#8fbf6a 18% 36%,#f0a04b 36% 64%,#8fbf6a 64% 82%,#b9d3ea 82%)',
     draw(ctx, W, H, data) {
       const edges = [90, POLAR, TROPIC, -TROPIC, -POLAR, -90]
       const bands = (tone) => edges.slice(1).forEach((to, i) => {
@@ -112,11 +120,22 @@ export const maps = [
     text: 'Zjednodušené pásy podle toho, jak vysoko vystupuje Slunce. Hranicemi jsou obratníky a polární kruhy. Skutečné podnebí mění i nadmořská výška, vzdálenost od moře a mořské proudy.',
     legend: () => colorRow([['#f0a04b', 'tropický: Slunce bývá přímo nad hlavou'], ['#8fbf6a', 'mírný: střídají se čtyři roční období'], ['#b9d3ea', 'polární: polární den a polární noc']]),
   },
+  temperature,
+  rain,
   platesMap,
+  quakesMap,
+  biomesMap,
+  people,
   {
-    id: 'satellite', name: 'Z vesmíru', swatch: 'radial-gradient(circle at 60% 40%,#7a8a4a 22%,#0d2a52 24%)', image: 'satellite.jpg', dark: true,
+    id: 'satellite', name: 'Z vesmíru', group: 'earth', coarse: true, swatch: 'radial-gradient(circle at 60% 40%,#7a8a4a 22%,#0d2a52 24%)', image: 'satellite.jpg', dark: true,
     labels: () => kinds('continent', 'ocean', 'city', 'range').map((p) => (p.kind === 'city' || p.kind === 'range' ? { ...p, rank: later(p.rank) } : p)),
     text: 'Složený snímek z družic NASA bez mraků, pořízený v prosinci. Proto je na severu tolik sněhu.',
+    legend: () => '',
+  },
+  {
+    id: 'night', name: 'Noční světla', group: 'earth', coarse: true, swatch: 'radial-gradient(circle at 35% 40%,#ffe9a8 9%,transparent 12%),radial-gradient(circle at 65% 65%,#ffd76a 12%,transparent 16%),#0a1330', image: 'night.jpg', dark: true,
+    labels: () => kinds('continent', 'ocean', 'city').map((p) => (p.kind === 'city' ? { ...p, rank: later(p.rank) } : p)),
+    text: 'Složený snímek z družice: světla měst, silnic i ropných polí v noci. Všude najednou noc ve skutečnosti nikdy není. Srovnej ho s hustotou zalidnění: kde žije hodně lidí, a přesto je tma?',
     legend: () => '',
   },
 ]

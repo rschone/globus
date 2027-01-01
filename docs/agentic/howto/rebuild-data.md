@@ -13,10 +13,23 @@ The outputs in `public/` are part of the project. You need this only to change t
 | `npm run data` (`scripts/build-data.mjs`) | Natural Earth GeoJSON (50m and 10m), `tz-simple.json`, `combined-with-oceans-now.json` | `public/data/` countries, lakes, rivers, timezones, and the same in `detail/` |
 | `node scripts/build-plates.mjs` | `PB2002_*.json` | `public/data/plates.json` |
 | `raw/venv/bin/python scripts/build-terrain.py` | `tiles/` (terrarium), Natural Earth countries and ice | `public/textures/terrain.jpg`, `public/data/elevation.bin` |
-| `raw/venv/bin/python scripts/build-tiles.py` | `terrarium/` (downloads what is missing), `bm21600.jpg`, Natural Earth | deletes and rewrites `public/tiles/`, writes `public/textures/satellite.jpg` |
+| `raw/venv/bin/python scripts/build-tiles.py` | `terrarium/` (downloads what is missing), `bm21600.jpg`, Natural Earth | rewrites `terrain/` and `satellite/` in `public/tiles/` (keeps other index entries), writes `public/textures/satellite.jpg` |
+| `raw/venv/bin/python scripts/build-atlas.py [part ...]` | see below | `public/data/atlas/`, `public/textures/night.jpg`, `public/tiles/night/` |
 | `node scripts/build-wiki.mjs` | no raw files, network | `src/wiki.json` ([add places](add-places.md)) |
 
 Python package versions are pinned in `scripts/requirements.txt`; `scripts/fetch-raw.sh` installs them into `raw/venv`.
+
+### `scripts/build-atlas.py` parts
+
+No argument runs all of them.
+
+| Part | Reads from `raw/` | Writes |
+|---|---|---|
+| `climate` | `cru_tmp.dat.gz`, `cru_pre.dat.gz`; city list from `src/places.js` through `node` | `january.png`, `july.png`, `rain.png`, `cities.json` |
+| `people` | `worldpop.tif` | `people.png` |
+| `biomes` | `eco/Ecoregions2017.shp` (mapshaper, writes `biomes.geojson` to `raw/` on the way) | `biomes.json` |
+| `quakes` | `quakes-great.json`, `quakes.json`, `volcanoes-*.json` | `quakes.json` |
+| `night` | `night.jpg` | night texture, tiles, their entry in `public/tiles/index.json` |
 
 ## Sources
 
@@ -27,6 +40,12 @@ Python package versions are pinned in `scripts/requirements.txt`; `scripts/fetch
 | plates | Peter Bird PB2002, files by H. Ahlenius (github.com/fraxen/tectonicplates) | ODC-By 1.0 |
 | relief and depth | terrarium elevation tiles (AWS open data) | attribution required by its contributors |
 | satellite picture | NASA Blue Marble | NASA imagery terms |
+| temperature, rain | CRU CL 2.0, University of East Anglia, 1961 to 1990 | ODbL; derived files are offered for download |
+| biomes | RESOLVE Ecoregions 2017 | CC BY 4.0 |
+| population | WorldPop and CIESIN 2020 | CC BY 4.0 |
+| earthquakes | USGS earthquake catalog | credit "courtesy of the U.S. Geological Survey" |
+| volcanoes | NOAA NCEI Global Volcano Locations Database | cited by DOI |
+| night lights | NASA Black Marble 2016 | NASA imagery terms |
 
 Verify the licence wording before quoting it in the app.
 

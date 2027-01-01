@@ -32,7 +32,7 @@ The scale bar is in `src/main.js`: a round length in km for the middle of the vi
 A second mesh over the visible part of the globe, with the current map drawn again at screen resolution.
 
 1. `Detail.moved` runs after every render and waits until the camera is still.
-2. `plan(visibleWindow(camera), ...)` picks the lon/lat window and canvas size. It returns nothing when the base texture is sharp enough.
+2. `plan(visibleWindow(camera), ...)` picks the lon/lat window and canvas size. It returns nothing when the base texture is sharp enough. A `coarse` map gets a patch sooner.
 3. `covers` keeps the old patch if it still fits.
 4. `draw` loads what it needs: tiles from `public/tiles/` for maps with `image` (`pickLevels`, `tilesIn`), and at higher resolution the finer shapes from `public/data/detail/`.
 5. It calls `map.draw` on a virtual world-sized canvas shifted to the window, with data cut down by `cull`. `damped` makes lines and dashes grow slower than the map. `data.deeper` lets `water` in `src/paint.js` add smaller rivers.
@@ -50,8 +50,8 @@ A second mesh over the visible part of the globe, with the current map drawn aga
 
 ## Tests
 
-`test/detail.test.js`: window, planning, culling, tiles exist. `src/globe.js` has no tests.
+`test/detail.test.js`: window, planning, culling, tiles exist (`test/atlas.test.js` for the night tiles). `src/globe.js` has no tests.
 
 ## Extending
 
-New tile levels or regions: edit the tables in `scripts/build-tiles.py` and [rebuild](../howto/rebuild-data.md). Deeper zoom needs a lower `MIN` and data sharp enough for it.
+New tile levels or regions: edit the tables in `scripts/build-tiles.py` (night tiles: `scripts/build-atlas.py`) and [rebuild](../howto/rebuild-data.md). Deeper zoom needs a lower `MIN` and data sharp enough for it.

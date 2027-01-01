@@ -8,3 +8,4 @@
 .plates-key li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; align-items: start; }
 .plates-checks { display: flex; flex-wrap: wrap; gap: 4px 16px; font-weight: 650; }
 #legend[open]:has(.plates-key) { max-height: calc(100% - 90px); overflow: auto; }
+.label.k-quake { color: #8c0f22; font-weight: 750; }

@@ -18,7 +18,7 @@ Read names on the globe. More appear when zooming in. The "Názvy" checkbox hide
 
 | Field | Effect |
 |---|---|
-| `kind` | CSS class `k-<kind>`; `rank` markers are pushed apart and keep a leader line |
+| `kind` | CSS class `k-<kind>` (`quake` is styled in `src/layers/plates.css`); `rank` markers are pushed apart and keep a leader line |
 | `priority` | placed before lower ones (plate names) |
 | `spots` | further `[lat, lon]` places; the last used, else the first free one |
 | `above` | drawn above its point, below when taken (current names) |

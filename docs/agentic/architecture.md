@@ -14,9 +14,11 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/detail.js` | `Detail`: sharp patch over the visible part ([globe and zoom](features/globe-and-zoom.md)) |
 | `src/labels.js` | `Labels`: HTML names over the canvas ([labels](features/labels.md)) |
 | `src/about.js` | "O aplikaci" dialog ([about](features/about.md)) |
-| `src/maps.js` | list of maps, in menu order |
+| `src/maps.js` | list of maps and `groups`, the themes of the map menu |
+| `src/menu.js` | `mountMenu`: the map button and its popover ([layout](features/layout.md)) |
 | `src/paint.js` | shared canvas drawing: `pathOf`, `water`, `borders`, `kinds`, `towns`, `colorRow` |
-| `src/layers/water.js`, `src/layers/plates.js` | maps big enough to have their own module |
+| `src/layers/water.js`, `src/layers/plates.js`, `src/layers/quakes.js`, `src/layers/biomes.js`, `src/layers/grids.js` | maps with their own module; `grids.js` holds temperature, rain and population |
+| `src/layers/quakes-data.js` | earthquakes named on the map |
 | `src/data.js` | loading and queries: `loadData`, `makeData`, time zone helpers |
 | `src/geo.js` | pure geography: conversions, formatting, coordinate parsing, point in polygon. No DOM |
 | `src/places.js` | named places |
@@ -25,17 +27,17 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
 
-`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js` and `src/layers/plates-data.js` are imported by Node tests. Keep DOM and CSS imports out of them.
+`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them.
 
 ## Start-up (`start` in `src/main.js`)
 
 1. Create `Globe` and `Labels`, then `await loadData()`.
-2. Build the `app` object, the map radios and the tabs. Every tool's `mount` runs once here.
+2. Build the `app` object, the map menu and the tabs. Every tool's `mount` runs once here.
 3. Add the axis, pole labels and grid overlays. Wire globe events and controls.
 4. `await showMap(maps[0])`, then open the directions tab if no tab is open yet.
 5. In dev mode only, set `window.app`.
 
-Any error lands in `fail`, which shows one Czech message in the status line.
+An error at start lands in `fail`. A map that fails to load shows its own message and the menu goes back to the map still on the globe. Both use the status line.
 
 ## The app object
 
@@ -45,6 +47,7 @@ Any error lands in `fail`, which shows one Czech message in the status line.
 | `place` | last chosen point `{lat, lon, name?, kind?}`, shared by the directions and place tabs |
 | `tool` | the open tool |
 | `map` | the shown map |
+| `redraw()` | paints the shown map again after its own control changed what `draw` paints: `load`, `globe.setMap`, fresh labels. The legend and `mount` stay |
 | `openTool(id)` | calls `exit` on the old tool, `enter` on the new one, updates tabs |
 
 ## Coordinates
@@ -83,6 +86,8 @@ There is no `off`. A module that unsubscribes splices `globe.listeners.move`, as
 | `currents` | water map |
 | `plate-motion` | plates map |
 
+Only currents and plate motion are map overlays. Other map content is painted by `draw`.
+
 `labels.pin(id, list)` works the same way for labels that always show. Ids in use: `poles`, `tool`, `current`.
 
 ## Module contracts
@@ -94,14 +99,16 @@ There is no `off`. A module that unsubscribes splices `globe.listeners.move`, as
 | Member | Required | Meaning |
 |---|---|---|
 | `id`, `name`, `swatch` | yes | radio value, Czech name, CSS background for the menu |
+| `group` | yes | key of `groups`; a map with another value is missing from the menu |
 | `text` | yes | explanation in the legend box (trusted HTML) |
 | `legend()` | yes | HTML string, may be empty |
 | `labels(data)` | yes | list of `{name, lat, lon, kind, rank, live?}` |
 | `image` | no | file name in `public/textures/`, drawn under `draw` |
 | `draw(ctx, W, H, data)` | no | paints a world map W by H pixels |
-| `load()` | no | fetches own data; called on every switch, so it must cache |
+| `load()` | no | fetches own data; called on every switch and redraw, so it must cache |
 | `mount(app, legendEl)`, `unmount(app)` | no | add and remove overlays, controls, listeners, timers |
 | `dark` | no | light label text |
+| `coarse` | no | the `image` is coarser than the drawn maps, so the detail patch starts sooner |
 
 **Record list**: see [records](features/records.md).
 
@@ -120,4 +127,4 @@ There is no `off`. A module that unsubscribes splices `globe.listeners.move`, as
 
 ## Tests
 
-`npm test` runs `test/*.test.js` in Node. They cover pure logic and data consistency (places, shapes, records, currents, plates, detail planning, tiles, docs links). Nothing tests the DOM or WebGL: check UI changes in a browser.
+`npm test` runs `test/*.test.js` in Node. They cover pure logic and data consistency (places, shapes, records, currents, plates, atlas maps, detail planning, tiles, docs links). Nothing tests the DOM or WebGL: check UI changes in a browser.
