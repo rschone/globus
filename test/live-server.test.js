@@ -291,7 +291,7 @@ const config = readFileSync(new URL('../server/wrangler.jsonc', import.meta.url)
 test('the deployment holds our origin, the EU, no logs and no secret', () => {
   const c = JSON.parse(config.replace(/^\s*\/\/.*$/gm, ''))
   const ours = ['https://rschone.github.io', 'https://skolniglobus.cz', 'https://www.skolniglobus.cz']
-  assert.deepEqual(c.vars, { ORIGINS: ours.join(','), APP_URL: 'https://rschone.github.io/globus/', JURISDICTION: 'eu' })
+  assert.deepEqual(c.vars, { ORIGINS: ours.join(','), APP_URL: 'https://skolniglobus.cz/', JURISDICTION: 'eu' })
   for (const origin of ours) assert.equal(corsHeaders(origin, c.vars.ORIGINS)['Access-Control-Allow-Origin'], origin)
   for (const origin of ['https://skolniglobus.cz.example.com', 'http://skolniglobus.cz', 'https://skolniglobus.cz/', 'null'])
     assert.equal(corsHeaders(origin, c.vars.ORIGINS)['Access-Control-Allow-Origin'], undefined, origin)

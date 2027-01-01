@@ -18,7 +18,7 @@ A local web app that shows and explains geography on a 3D globe to 6th-graders (
 - UI text is Czech, in plain words an 11-year-old understands, without em dashes.
 - Never pass text a user typed or a link carried through `innerHTML`. Use `textContent` or the element builder `h` in `src/dom.js`.
 - A disputed value in a record list carries a note that says so.
-- Asset URLs start with `import.meta.env.BASE_URL`. Vite `base` is `./` because GitHub Pages serves from a subfolder.
+- Asset URLs start with `import.meta.env.BASE_URL`. Vite `base` is `./` so that the build works from any folder, not only from the root of the domain.
 - App points are `(lat, lon)`. GeoJSON-style shapes are `[lon, lat]`.
 - Publishing needs the user's explicit approval. The publish workflow is started by hand; a push does not run it ([howto](docs/agentic/howto/publish.md)).
 - A change that makes a page in `docs/agentic/` false fixes that page too.

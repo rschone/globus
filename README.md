@@ -2,7 +2,7 @@
 
 Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem základních škol.
 
-**Vyzkoušejte ji: https://rschone.github.io/globus/** Běží v prohlížeči na počítači, tabletu i telefonu, bez instalace a bez přihlášení.
+**Vyzkoušejte ji: https://skolniglobus.cz/** Běží v prohlížeči na počítači, tabletu i telefonu, bez instalace a bez přihlášení.
 
 ## Co umí
 

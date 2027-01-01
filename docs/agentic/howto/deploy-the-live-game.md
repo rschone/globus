@@ -55,10 +55,7 @@ Once, for a server that still has `TEACHERS` and `TEACHER_KEY`. The order matter
 
 ## Own domain
 
-The order of all steps is in [publish](publish.md#own-domain). The server's part, each deploy with the user's approval:
-
-1. Before anything else: `ORIGINS` names the new origins and keeps `https://rschone.github.io`; `npm run deploy`, then `node check-deployed.mjs <address>`.
-2. Only when the new address answers over HTTPS: set `APP_URL`, the address written into mails, to it; `npm run deploy`. Change the expected value in `test/live-server.test.js` with it.
+The app is at https://skolniglobus.cz/ ([publish](publish.md#own-domain)). In `server/wrangler.jsonc`, `ORIGINS` names that address, its `www` form and `https://rschone.github.io`, and `APP_URL` is the address written into mails. After a change of either: `npm run deploy`, then `node check-deployed.mjs <address>`; `check-deployed.mjs` and `test/live-server.test.js` hold the same values.
 
 ## Changes
 

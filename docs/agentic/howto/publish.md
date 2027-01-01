@@ -2,7 +2,7 @@
 
 [Index](../README.md)
 
-The app is live at https://rschone.github.io/globus/ from the public repository https://github.com/rschone/globus. **Every push and every new version needs the user's explicit approval.**
+The app is live at https://skolniglobus.cz/ from the public repository https://github.com/rschone/globus; https://rschone.github.io/globus/ redirects there. **Every push and every new version needs the user's explicit approval.**
 
 `.github/workflows/pages.yml` runs only on manual dispatch: `npm ci`, `npm test`, `npm run build`, upload `dist/`, deploy to GitHub Pages. A push publishes nothing. Keep it manual until the user decides otherwise.
 
@@ -21,17 +21,18 @@ The build takes the [live game](../features/live.md) server's address from the r
 2. `gh workflow run pages.yml -R rschone/globus`, then `gh run list -R rschone/globus -L 1` for its state.
 3. Open the live URL and check that every map, a search and a deep zoom load without errors.
 
-The site lives in a subfolder. That works because Vite `base` is `./` and fetches use `import.meta.env.BASE_URL`.
+The build works from the root of a domain and from a subfolder, because Vite `base` is `./` and fetches use `import.meta.env.BASE_URL`.
 
 ## Own domain
 
-Planned: `skolniglobus.cz`. It is not set up yet, and the app is at the address above. The build needs no change: `base` is `./`, so it works from the root of a domain as from `/globus/`. Each step needs the user's approval, in this order:
+`skolniglobus.cz` is set in the repository's Settings, Pages, "Custom domain" and verified for the GitHub account (Settings, Pages, "Add a domain", a `TXT` record). With the Actions workflow no `CNAME` file is needed.
 
-1. Allow the new origins on the game server: `ORIGINS` in `server/wrangler.jsonc`, then deploy ([live game](deploy-the-live-game.md#own-domain)).
-2. Verify the domain for the GitHub account (Settings, Pages, "Add a domain"; it asks for a `TXT` record), so that nobody else can claim it.
-3. Set the domain in the repository's Settings, Pages, "Custom domain". With the Actions workflow no `CNAME` file is needed.
-4. Only then point DNS at GitHub Pages, as [GitHub's guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site) says.
-5. Wait for the certificate and switch on "Enforce HTTPS".
-6. Once the new address answers over HTTPS, change `APP_URL` ([deploy](deploy-the-live-game.md#own-domain)).
+DNS is at the registrar WEDOS:
 
-Own question sets and sign-ins are kept by the browser for each address, so they do not move to the new one. A set can be carried over by its share link.
+| Name | Records |
+|---|---|
+| `skolniglobus.cz` | GitHub Pages' four `A` and four `AAAA` records ([GitHub's guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site)) |
+| `www` | `CNAME` to `rschone.github.io` |
+| wildcard (`*`) | still points to WEDOS's parking page |
+
+The server's side of the domain is in [deploy the live game](deploy-the-live-game.md#own-domain). The browser keeps own question sets and sign-ins for each address separately; a set is carried over by its share link.

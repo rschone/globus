@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite'
 
-// Relative paths: GitHub Pages serves the site from a subfolder named after the repository.
+// Relative paths: the build works from the root of a domain and from a subfolder alike.
 export default defineConfig({ base: './' })
