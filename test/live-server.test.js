@@ -2,13 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CODE_TRIES, GAME_HOURS, MAX_PLAYERS, MAX_SHAPE, TOKEN_HOURS } from '../src/live/protocol.js'
-import { KEY_TRIES, SENDS, auth, signInMode, teacherKey } from '../server/src/auth.js'
+import { CODE_TRIES, GAME_HOURS, MAX_PLAYERS, MAX_SHAPE, MAX_TEACHERS, TOKEN_HOURS } from '../src/live/protocol.js'
+import { KEY_ALPHABET, KEY_TRIES, SENDS, adminKey, auth, signInMode } from '../server/src/auth.js'
 import { refusal } from '../server/deploy.mjs'
 import { MAX_STRIKES, createGame, prepareGame } from '../server/src/game.js'
 import { corsHeaders, isLocalHost, readJson } from '../server/src/http.js'
 import { counter } from '../server/src/limits.js'
-import { newKey, newPin } from '../server/src/secret.js'
+import { hash, newKey, newPin } from '../server/src/secret.js'
 
 function memory() {
   const map = new Map()
@@ -34,10 +34,12 @@ const clock = () => {
 // ---- sign-in ----
 
 const dev = { dev: true, ip: 'a' }
-const signIn = async (a, email, more = dev) => {
-  const { code } = await a.start({ ...more, email })
-  return a.verify({ ...more, email, code })
+const signIn = async (a, email, who = dev) => {
+  const { code } = await a.start({ ...who, email })
+  return a.verify({ ...who, email, code })
 }
+
+// ---- sign-in with DEV_LOGIN ----
 
 test('a code gives a token once; only hashes are kept', async () => {
   const store = memory()
@@ -45,7 +47,8 @@ test('a code gives a token once; only hashes are kept', async () => {
   const { code } = await a.start({ ...dev, email: ' Ucitel@Example.com ' })
   assert.match(code, /^\d{6}$/)
   const out = await a.verify({ ...dev, email: 'ucitel@example.com', code })
-  assert.ok(await a.teacher({ ...dev, token: out.token }))
+  assert.equal(out.role, 'admin')
+  assert.deepEqual(await a.me({ ...dev, token: out.token }), { role: 'admin' })
   assert.deepEqual(await a.verify({ ...dev, email: 'ucitel@example.com', code }), { error: 'bad-code' })
   const kept = JSON.stringify([...store.map])
   for (const secret of ['example.com', code, out.token]) assert.ok(!kept.includes(secret), secret)
@@ -66,88 +69,160 @@ test('bad address, bad code, too many tries, old code, old token', async () => {
   assert.deepEqual(await a.verify({ ...dev, email, code: again.code }), { error: 'bad-code' })
   const { token } = await signIn(a, email)
   now.pass(TOKEN_HOURS * 3_600_000)
-  assert.equal(await a.teacher({ ...dev, token }), false)
-  for (const bad of [undefined, '', 'nothing']) assert.equal(await a.teacher({ ...dev, token: bad }), false)
+  assert.equal(await a.me({ ...dev, token }), null)
+  for (const bad of [undefined, '', 'nothing']) assert.equal(await a.me({ ...dev, token: bad }), null)
 })
 
-test('sends are limited, the same for an approved and an unapproved address', async () => {
+test('sends are limited, the same for a known and an unknown address', async () => {
   const now = clock()
   const a = auth(memory(), now)
-  const list = { ...dev, teachers: 'yes@example.com' }
+  const who = { ...dev, admins: 'yes@example.com' }
   for (const email of ['yes@example.com', 'no@example.com']) {
-    for (let n = 0; n < SENDS; n++) assert.ok(!(await a.start({ ...list, email })).error, email)
-    assert.deepEqual(await a.start({ ...list, email }), { error: 'too-many' })
+    for (let n = 0; n < SENDS; n++) assert.ok(!(await a.start({ ...who, email })).error, email)
+    assert.deepEqual(await a.start({ ...who, email }), { error: 'too-many' })
   }
   now.pass(11 * 60_000)
-  assert.ok((await a.start({ ...list, email: 'yes@example.com' })).code)
+  assert.ok((await a.start({ ...who, email: 'yes@example.com' })).code)
 })
 
-test('only approved addresses get a code; the list is split by commas or spaces, in any case', async () => {
+test('with ADMINS only they and the listed teachers get a code; without DEV_LOGIN no code signs in', async () => {
   const a = auth(memory(), clock())
-  const list = { ...dev, teachers: ' One@Example.com,two@example.com  three@example.com ' }
-  for (const email of ['one@example.com', 'TWO@example.com', 'three@example.com'])
-    assert.ok((await signIn(a, email, list)).token, email)
-  assert.deepEqual(await a.start({ ...list, email: 'four@example.com' }), {})
-  assert.deepEqual(await a.verify({ ...list, email: 'four@example.com', code: '123456' }), { error: 'bad-code' })
+  const who = { ...dev, admins: ' Boss@Example.com, two@example.com ' }
+  const boss = await signIn(a, 'boss@EXAMPLE.com', who)
+  assert.deepEqual([boss.role, await a.me({ ...who, token: boss.token })], ['admin', { role: 'admin', email: 'boss@example.com' }])
+  assert.deepEqual(await a.start({ ...who, email: 'x@example.com' }), {})
+  await a.manage({ ...who, token: boss.token, action: 'add', email: 'x@example.com' })
+  assert.equal((await signIn(a, 'x@example.com', who)).role, 'teacher')
+  assert.equal(await a.me({ ...who, dev: false, token: boss.token }), null)
+  assert.equal(await a.me({ ...who, admins: 'two@example.com', token: boss.token }), null)
+  assert.deepEqual(await auth(memory()).start({ dev: false, ip: 'a', email: 'a@example.com' }), {})
 })
 
-test('without DEV_LOGIN an empty or missing list lets nobody in; with it and no list anybody', async () => {
-  for (const teachers of [undefined, '', ' , '])
-    assert.deepEqual(await auth(memory()).start({ dev: false, ip: 'a', teachers, email: 'a@example.com' }), {})
-  assert.ok((await auth(memory()).start({ ...dev, email: 'a@example.com' })).code)
-  assert.ok((await auth(memory()).start({ dev: false, ip: 'a', teachers: 'a@example.com', email: 'a@example.com' })).code)
-})
+// ---- sign-in by key, and the teachers ----
 
-test('a teacher taken off the list cannot go on with a code or a token', async () => {
-  const a = auth(memory(), clock())
-  const on = { ...dev, teachers: 'a@example.com' }
-  const off = { ...dev, teachers: 'b@example.com' }
-  const { token } = await signIn(a, 'a@example.com', on)
-  assert.equal(await a.teacher({ ...on, token }), true)
-  assert.equal(await a.teacher({ ...off, token }), false)
-  const { code } = await a.start({ ...on, email: 'a@example.com' })
-  assert.deepEqual(await a.verify({ ...off, email: 'a@example.com', code }), { error: 'bad-code' })
-})
+const secret = 'spravcovsky-klic-2027'
+const live = { dev: false, admins: 'boss@example.com', adminKey: secret, ip: '1' }
+const byKey = (a, email, code, more) => a.verifyKey({ ...live, email, code, ...more })
 
-// ---- sign-in by TEACHER_KEY, and the deployment ----
-
-const secret = 'spolecny-klic-2027'
-const byKey = (more) => ({ dev: false, teachers: 'a@example.com b@example.com', key: secret, ip: '1', ...more })
-
-test('which way to sign in: a code locally with DEV_LOGIN, else a long enough key, else none', () => {
-  assert.equal(signInMode({ DEV_LOGIN: '1', TEACHER_KEY: secret }, true), 'code')
-  assert.equal(signInMode({ DEV_LOGIN: '1', TEACHER_KEY: secret }, false), 'off')
-  for (const DEV_LOGIN of [undefined, '', '0']) assert.equal(signInMode({ DEV_LOGIN, TEACHER_KEY: secret }, false), 'key')
-  for (const TEACHER_KEY of [undefined, '', 'x'.repeat(11), `  ${'x'.repeat(11)}  `])
-    assert.equal(signInMode({ TEACHER_KEY }, true), 'off')
-  assert.equal(teacherKey({ TEACHER_KEY: ` ${'x'.repeat(12)}\n` }), 'x'.repeat(12))
-})
-
-test('the key signs in approved addresses only; a wrong key and a stranger get the same answer', async () => {
+async function school(now = clock()) {
   const store = memory()
-  const a = auth(store, clock())
-  const ok = await a.verifyKey(byKey({ email: 'A@example.com', code: ` ${secret} ` }))
-  assert.ok(await a.teacher({ dev: false, teachers: 'a@example.com', token: ok.token }))
-  for (const more of [{ email: 'a@example.com', code: 'wrong' }, { email: 'x@example.com', code: secret },
-    { email: 'a@example.com' }, { code: secret }, { email: 'a@example.com', code: secret, teachers: '' }])
-    assert.deepEqual(await a.verifyKey(byKey(more)), { error: 'bad-code' }, JSON.stringify(more))
+  const a = auth(store, now)
+  const boss = await byKey(a, 'Boss@Example.com', ` ${secret} `)
+  const manage = (action, more, token = boss.token) => a.manage({ ...live, token, action, ...more })
+  return { a, store, now, boss, manage }
+}
+
+test('which way to sign in: a code locally with DEV_LOGIN, else a long enough ADMIN_KEY, else none', () => {
+  assert.equal(signInMode({ DEV_LOGIN: '1', ADMIN_KEY: secret }, true), 'code')
+  assert.equal(signInMode({ DEV_LOGIN: '1', ADMIN_KEY: secret }, false), 'off')
+  for (const DEV_LOGIN of [undefined, '', '0']) assert.equal(signInMode({ DEV_LOGIN, ADMIN_KEY: secret }, false), 'key')
+  for (const ADMIN_KEY of [undefined, '', 'x'.repeat(11), `  ${'x'.repeat(11)}  `])
+    assert.equal(signInMode({ ADMIN_KEY }, true), 'off')
+  assert.equal(signInMode({ TEACHER_KEY: secret }, false), 'off')
+  assert.equal(adminKey({ ADMIN_KEY: ` ${'x'.repeat(12)}\n` }), 'x'.repeat(12))
+})
+
+test('an added teacher signs in with the own key, typed any way; only its hash is kept', async () => {
+  const { a, store, now, boss, manage } = await school()
+  assert.equal(boss.role, 'admin')
+  const { teacher, key } = await manage('add', { email: ' Ucitel@Example.com ' })
+  assert.match(key, new RegExp(`^([${KEY_ALPHABET}]{4}-){3}[${KEY_ALPHABET}]{4}$`))
+  assert.doesNotMatch(KEY_ALPHABET, /[0O1IL]/)
+  assert.deepEqual(teacher, { id: teacher.id, email: 'ucitel@example.com', added: now(), seen: null })
+  assert.deepEqual(Object.keys(store.get(`teacher:${teacher.id}`)).sort(), ['added', 'email', 'key', 'seen'])
+  now.pass(5000)
+  let token
+  for (const typed of [key, key.replaceAll('-', '').toLowerCase(), ` ${key.replaceAll('-', ' – ')} `]) {
+    const out = await byKey(a, 'UCITEL@example.com', typed)
+    assert.equal(out.role, 'teacher', typed)
+    token = out.token
+  }
+  assert.deepEqual(await a.me({ ...live, token }), { role: 'teacher', email: 'ucitel@example.com' })
+  const { teachers } = await manage('list')
+  assert.deepEqual(teachers, [{ ...teacher, seen: now() }])
   const kept = JSON.stringify([...store.map])
-  for (const plain of [secret, ok.token, 'example.com']) assert.ok(!kept.includes(plain), plain)
+  for (const plain of [secret, key, key.replaceAll('-', ''), token]) assert.ok(!kept.includes(plain), plain)
+  assert.ok(!kept.includes('boss@'))
+})
+
+test('a wrong key, an unknown address and a removed teacher get the same answer', async () => {
+  const { a, manage } = await school()
+  const { teacher, key } = await manage('add', { email: 'a@example.com' })
+  const other = await manage('add', { email: 'b@example.com' })
+  for (const [email, code] of [['a@example.com', 'wrong'], ['a@example.com', other.key], ['x@example.com', key],
+    ['a@example.com', secret], ['boss@example.com', key], ['a@example.com'], [undefined, key]])
+    assert.deepEqual(await byKey(a, email, code), { error: 'bad-code' }, `${email} ${code}`)
+  await manage('remove', { id: teacher.id })
+  assert.deepEqual(await byKey(a, 'a@example.com', key), { error: 'bad-code' })
+})
+
+test('only an administrator manages teachers, and the rights are read again each time', async () => {
+  const { a, boss, manage } = await school()
+  const { teacher, key } = await manage('add', { email: 'a@example.com' })
+  const { token } = await byKey(a, 'a@example.com', key)
+  for (const action of ['list', 'add', 'rekey', 'remove']) {
+    const more = { action, id: teacher.id, email: 'c@example.com' }
+    assert.deepEqual(await manage(action, more, token), { error: 'not-admin' })
+    for (const bad of [undefined, '', 'nothing']) assert.deepEqual(await a.manage({ ...live, ...more, token: bad }), { error: 'login' })
+    for (const changed of [{ admins: '' }, { admins: 'x@example.com' }, { adminKey: 'another-key-entirely' }, { adminKey: null }])
+      assert.deepEqual(await a.manage({ ...live, ...changed, ...more, token: boss.token }), { error: 'login' }, JSON.stringify(changed))
+  }
+  assert.equal((await manage('list')).teachers.length, 1)
+})
+
+test('a new key and removal end the sign-ins at once, also after adding the address again', async () => {
+  const { a, manage } = await school()
+  const first = await manage('add', { email: 'a@example.com' })
+  const { id } = first.teacher
+  const one = await byKey(a, 'a@example.com', first.key)
+  const { key } = await manage('rekey', { id })
+  assert.equal(await a.me({ ...live, token: one.token }), null)
+  assert.deepEqual(await byKey(a, 'a@example.com', first.key), { error: 'bad-code' })
+  const two = await byKey(a, 'a@example.com', key)
+  assert.deepEqual(await manage('remove', { id }), { ok: true })
+  assert.equal(await a.me({ ...live, token: two.token }), null)
+  await manage('add', { email: 'a@example.com' })
+  assert.equal(await a.me({ ...live, token: two.token }), null)
+  for (const action of ['remove', 'rekey']) for (const gone of [id, 'nobody'])
+    assert.deepEqual(await manage(action, { id: gone }), { error: 'no-teacher' })
+})
+
+test('one address once, whatever its case, also when added twice at the same moment; at most 200', async () => {
+  const { manage } = await school()
+  const both = await Promise.all([manage('add', { email: 'a@example.com' }), manage('add', { email: 'A@Example.COM' })])
+  assert.deepEqual(both.map((r) => r.error ?? 'added').sort(), ['added', 'exists'])
+  for (const email of [undefined, '', 'nonsense', '<img src=x>']) assert.deepEqual(await manage('add', { email }), { error: 'bad-email' })
+  for (let n = 1; n < MAX_TEACHERS - 1; n++) await manage('add', { email: `t${n}@example.com` })
+  const last = await Promise.all([manage('add', { email: 'y@example.com' }), manage('add', { email: 'z@example.com' })])
+  assert.deepEqual(last.map((r) => r.error ?? 'added').sort(), ['added', 'teachers-full'])
+  assert.equal((await manage('list')).teachers.length, MAX_TEACHERS)
 })
 
 test('wrong keys are limited per address, kept over a restart, and per IP', async () => {
-  const now = clock()
-  const store = memory()
-  const a = auth(store, now)
-  for (let n = 0; n < KEY_TRIES; n++) await a.verifyKey(byKey({ email: 'a@example.com', code: 'wrong', ip: `n${n}` }))
+  const { a, store, now, manage } = await school()
+  const { key } = await manage('add', { email: 'a@example.com' })
+  for (let n = 0; n < KEY_TRIES; n++) await byKey(a, 'a@example.com', 'wrong', { ip: `n${n}` })
   const again = auth(store, now)
-  assert.deepEqual(await again.verifyKey(byKey({ email: 'a@example.com', code: secret })), { error: 'too-many' })
-  assert.ok((await again.verifyKey(byKey({ email: 'b@example.com', code: secret }))).token)
+  assert.deepEqual(await byKey(again, 'a@example.com', key), { error: 'too-many' })
+  assert.ok((await byKey(again, 'boss@example.com', secret)).token)
   now.pass(10 * 60_000 + 1)
-  assert.ok((await again.verifyKey(byKey({ email: 'a@example.com', code: secret }))).token)
-  for (let n = 0; n < KEY_TRIES; n++) await again.verifyKey(byKey({ email: `s${n}@example.com`, code: 'wrong', ip: '9' }))
-  assert.deepEqual(await again.verifyKey(byKey({ email: 'a@example.com', code: secret, ip: '9' })), { error: 'too-many' })
-  assert.ok((await again.verifyKey(byKey({ email: 'a@example.com', code: secret, ip: '8' }))).token)
+  assert.ok((await byKey(again, 'a@example.com', key)).token)
+  for (let n = 0; n < KEY_TRIES; n++) await byKey(again, `s${n}@example.com`, 'wrong', { ip: '9' })
+  assert.deepEqual(await byKey(again, 'a@example.com', key, { ip: '9' }), { error: 'too-many' })
+  assert.ok((await byKey(again, 'a@example.com', key, { ip: '8' })).token)
+})
+
+test('the storage of the version before is no obstacle, and its tokens are worth nothing', async () => {
+  const store = memory()
+  const now = clock()
+  const token = newKey()
+  store.put(`token:${await hash(token)}`, { email: await hash('email:boss@example.com'), expires: now() + 1000 })
+  for (const key of ['code:x', 'sends:x', 'tries:x']) store.put(key, { at: [now()], expires: now() + 1000 })
+  const a = auth(store, now)
+  assert.equal(await a.me({ ...live, token }), null)
+  assert.equal(await a.me({ ...dev, token }), null)
+  const boss = await byKey(a, 'boss@example.com', secret)
+  assert.deepEqual(await a.manage({ ...live, token: boss.token, action: 'list' }), { teachers: [] })
 })
 
 const config = readFileSync(new URL('../server/wrangler.jsonc', import.meta.url), 'utf8')

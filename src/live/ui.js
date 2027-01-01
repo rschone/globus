@@ -21,8 +21,14 @@ export const gameInAddress = () => /[#&]hra=([^&]*)/.exec(location.hash)?.[1] ??
 /** The place this tab holds in a game, so that a reload comes back to it. */
 export const heldPlace = () => saved()
 
+/** The sign-in of this tab, for the screens outside a game. */
+export const account = () => api(base())
+
+const day = (at) => new Date(at).toLocaleDateString('cs')
+const grouped = (key) => key.replace(/[^a-z0-9]/gi, '').match(/.{1,4}/g).join('-')
+
 /**
- * `flow` is 'host' (with `set`), 'join' (with `pin` from a link, or without) or 'resume'.
+ * `flow` is 'host' (with `set`), 'join' (with `pin` from a link, or without), 'resume', 'login' or 'teachers'.
  * `onExit` is called when the person is done with the game. `stop()` only leaves the screen.
  */
 export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
@@ -39,7 +45,7 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
   let hosting = false
   let offs = []
 
-  /** While a child joins, the screen is for that alone. */
+  /** While somebody signs in, joins or looks after teachers, the screen is for that alone. */
   function cover(on) {
     document.body.classList.toggle('live-joining', on)
   }
@@ -100,10 +106,17 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
 
   // ---------- teacher ----------
 
+  const leaving = () => back(set ? 'Zpět na sadu' : 'Úlohy', done)
+  function signedIn() {
+    if (flow === 'host') return optionsStep()
+    if (flow === 'teachers' && server.role() === 'admin') return teachersStep()
+    done()
+  }
+
   function emailStep(note = '', address = '') {
     const [row, input] = field('E-mail', { id: 'live-email', type: 'email', autocomplete: 'email', value: address })
     show([
-      back('Zpět na sadu', done),
+      leaving(),
       heading('Přihlášení učitele'),
       h('p', { className: 'hint' }, 'Živou hru můžou založit jen schválení učitelé. Žáci se nepřihlašují.'),
       alert(note),
@@ -114,7 +127,7 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
         if (mode === 'key') return keyStep(mail)
         codeStep(mail, devCode)
       }, (code) => emailStep(said(code), input.value), row, main('Pokračovat')),
-    ], { first: 'input' })
+    ], { first: 'input', join: true })
   }
 
   function codeStep(mail, devCode, note = '') {
@@ -131,24 +144,126 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
       alert(note),
       form(async () => {
         await server.verify(mail, input.value.replace(/\s/g, ''))
-        optionsStep()
+        signedIn()
       }, (code) => codeStep(mail, devCode, said(code)), row, main('Přihlásit')),
-    ], { first: 'input' })
+    ], { first: 'input', join: true })
   }
 
-  /** For a server that sends no e-mail: the teacher has the key already. */
+  /** For a server that sends no e-mail: everybody has an own key already. */
   function keyStep(mail, note = '') {
-    const [row, input] = field('Klíč učitele', { id: 'live-key', type: 'password', autocomplete: 'current-password' })
+    const [row, input] = field('Klíč', { id: 'live-key', type: 'password', autocomplete: 'current-password', autocapitalize: 'none', spellcheck: false }, 'Opsat klíč přesně tak, jak je napsaný.')
+    const reveal = h('input', { type: 'checkbox', 'data-key': 'live-reveal', onchange: () => { input.type = reveal.checked ? 'text' : 'password' } })
     show([
       back('Změnit e-mail', () => emailStep('', mail)),
-      heading('Zadat klíč učitele'),
-      h('p', {}, `Klíč mají jen schválení učitelé. Adresa: ${mail}`),
+      heading('Zadat klíč'),
+      h('p', {}, `Klíč dává učitelům správce. Adresa: ${mail}`),
       alert(note),
       form(async () => {
         await server.verify(mail, input.value.trim())
-        optionsStep()
-      }, (code) => keyStep(mail, code === 'bad-code' ? 'Klíč nebo adresa nesouhlasí.' : said(code)), row, main('Přihlásit')),
-    ], { first: 'input' })
+        signedIn()
+      }, (code) => keyStep(mail, code === 'bad-code' ? 'Klíč nebo adresa nesouhlasí.' : said(code)),
+      // For the browser's password store, which files the key under the address.
+      h('input', { type: 'email', autocomplete: 'username', value: mail, hidden: true }),
+      row, h('label', { className: 'live-check' }, reveal, ' Ukázat klíč'), main('Přihlásit')),
+    ], { first: 'input', join: true })
+  }
+
+  // ---------- the administrator ----------
+
+  /** What a refused call leads to. */
+  function refused(code, retry) {
+    if (code === 'login') return emailStep(ERRORS.login)
+    if (code === 'not-admin') return show([leaving(), heading('Učitelé'), alert(said(code))], { join: true })
+    retry(said(code))
+  }
+
+  /** `asking` is the row whose button waits to be confirmed. */
+  async function teachersStep({ list, note = '', typed = '', asking = null } = {}) {
+    if (!list) {
+      show([leaving(), heading('Učitelé'), h('p', { role: 'status' }, 'Načítám…')], { join: true })
+      try { list = await server.teachers() } catch (e) {
+        if (dead) return
+        return refused(e.code, (text) => show([
+          leaving(), heading('Učitelé'), alert(text),
+          h('button', { type: 'button', className: 'main wide', textContent: 'Zkusit znovu', onclick: () => teachersStep() }),
+        ], { join: true }))
+      }
+      if (dead) return
+    }
+    const redraw = (more) => teachersStep({ list, typed: input.value, ...more })
+    const [row, input] = field('E-mail učitele', { id: 'live-teacher', type: 'email', value: typed })
+    let busy = false
+    const act = async (call) => {
+      if (busy) return
+      busy = true
+      try { await call() } catch (e) {
+        if (!dead) refused(e.code, (text) => teachersStep({ note: text }))
+      }
+    }
+    const button = (text, teacher, onclick, props = {}) => h('button', { type: 'button', textContent: text, 'aria-label': `${text}: ${teacher.email}`, 'data-key': `${text}-${teacher.id}`, onclick, ...props })
+    const line = (t) => {
+      const ask = asking?.id === t.id && asking.what
+      return h('li', {},
+        h('b', {}, t.email),
+        h('small', {}, `Přidáno ${day(t.added)} · ${t.seen ? `naposledy přihlášení ${day(t.seen)}` : 'zatím bez přihlášení'}`),
+        ask
+          ? h('div', { className: 'buttons', role: 'alert' },
+            h('span', {}, ask === 'remove' ? 'Odebrat? Hry pak nepůjde zakládat.' : 'Vytvořit nový klíč? Ten starý přestane platit.'),
+            ask === 'remove'
+              ? button('Ano, odebrat', t, () => act(async () => {
+                await server.removeTeacher(t.id)
+                if (!dead) teachersStep({ list: list.filter((x) => x.id !== t.id) })
+              }), { className: 'danger' })
+              : button('Ano, nový klíč', t, () => act(async () => {
+                const { key } = await server.renewKey(t.id)
+                if (!dead) keyShown(t.email, key, list)
+              }), { className: 'main' }),
+            button('Ne', t, () => redraw()))
+          : h('div', { className: 'buttons' },
+            button('Nový klíč', t, () => redraw({ asking: { id: t.id, what: 'key' } })),
+            button('Odebrat', t, () => redraw({ asking: { id: t.id, what: 'remove' } }))))
+    }
+    show([
+      leaving(),
+      heading('Učitelé'),
+      alert(note),
+      form(async () => {
+        const mail = input.value.trim()
+        if (!/^\S+@\S+\.\S+$/.test(mail)) return redraw({ note: ERRORS['bad-email'] })
+        const { teacher, key } = await server.addTeacher(mail)
+        if (!dead) keyShown(teacher.email, key, [...list, teacher].sort((x, y) => x.email.localeCompare(y.email, 'cs')))
+      }, (code) => refused(code, (text) => redraw({ note: text })), row, main('Přidat učitele')),
+      list.length
+        ? h('ul', { className: 'live-teachers', 'aria-label': 'Učitelé v seznamu' }, ...list.map(line))
+        : h('p', { className: 'hint' }, 'V seznamu zatím nikdo není.'),
+    ], { join: true })
+    if (asking) box.querySelector(`[data-key="Ne-${CSS.escape(asking.id)}"]`)?.focus()
+  }
+
+  /** The only time a key can be seen. */
+  function keyShown(mail, raw, list) {
+    const key = grouped(raw)
+    const address = location.origin + location.pathname.replace(/index\.html$/, '')
+    const text = `Glóbus: přihlášení pro učitele\n\n1. Otevřít ${address}\n2. Záložka Úlohy, úplně dole „Přihlášení pro učitele“.\n3. E-mail: ${mail}\n4. Klíč: ${key}\n\nKlíč je osobní, nepředávat ho dál.`
+    const said = h('p', { role: 'status' })
+    const message = h('textarea', { readOnly: true, rows: 9, value: text, 'aria-label': 'Zpráva pro učitele' })
+    // Where copying is refused (a page without https), the text is selected to be copied by hand.
+    const copy = (what, done) => {
+      const byHand = () => { message.select(); said.textContent = 'Zkopírovat se to samo nepodařilo. Označený text zkopíruj ručně.' }
+      if (!navigator.clipboard) return byHand()
+      navigator.clipboard.writeText(what).then(() => { said.textContent = done }, byHand)
+    }
+    show([
+      heading('Nový klíč'),
+      h('p', {}, mail),
+      h('p', { className: 'live-secret' }, ...key.split('-').map((part) => h('span', {}, part))),
+      h('p', { className: 'warning' }, 'Klíč se ukazuje jen teď. Předat ho jen tomuto učiteli, ne do společné zprávy.'),
+      h('button', { type: 'button', className: 'wide', textContent: 'Zkopírovat klíč', onclick: () => copy(key, 'Klíč je zkopírovaný.') }),
+      message,
+      h('button', { type: 'button', className: 'wide', textContent: 'Zkopírovat celou zprávu', onclick: () => copy(text, 'Zpráva je zkopírovaná.') }),
+      said,
+      h('button', { type: 'button', className: 'main wide', textContent: 'Hotovo', onclick: () => teachersStep({ list }) }),
+    ], { join: true })
   }
 
   function optionsStep(note = '', kept = { seconds: '', speed: false }) {
@@ -292,6 +407,8 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
   const mine = place && (flow === 'resume' || (flow === 'join' && place.role === 'player' && place.pin === pin))
   if (mine) open(place.pin, place.role === 'host' ? { type: 'host' } : null, place.role === 'host')
   else if (flow === 'host') server.token() ? optionsStep() : emailStep()
+  else if (flow === 'teachers') server.token() ? signedIn() : emailStep()
+  else if (flow === 'login') server.token() ? queueMicrotask(() => { if (!dead) done() }) : emailStep()
   else if (flow === 'join' && pin) {
     const el = pinStep(isPin(pin) ? '' : ERRORS['bad-pin'], isPin(pin) ? pin : '')
     if (isPin(pin)) el.requestSubmit()

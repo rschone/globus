@@ -20,7 +20,7 @@ Only in `npm run dev`, or in a build with `VITE_LIVE_URL` (the address of the ga
 
 ## Flow
 
-1. Teacher: "Živá hra" on a set, e-mail, the teachers' key (a 6-digit code in local trial mode), then the time per question (as in the set, 20 to 90 s, or no limit) and points for speed (off by default).
+1. Teacher: signs in ([below](#who-may-host)) from "Živá hra" on a set or beforehand: e-mail, own key (a 6-digit code in local trial mode). Then then the time per question (as in the set, 20 to 90 s, or no limit) and points for speed (off by default).
 2. The lobby fills the window: PIN, web address, names, removing a child, "Začít".
 3. Child: "Připojit se ke hře" on the tab "Úlohy" or the address `#hra=<PIN>`, then the PIN and a name. Nothing else is asked. While a child joins and waits, the map button, switches, tabs and "O aplikaci" are hidden; on an upright phone or a low window (500 px or less) the form takes the whole screen and the globe is only made invisible, so it keeps its size (`body.live-joining`).
 4. The server reveals a question when its time is up or every connected child has answered; the host can do it earlier.
@@ -30,22 +30,30 @@ Joining late is allowed until the end. A dropped connection or a reload keeps th
 
 ## Who may host
 
-The server variable `TEACHERS` lists the approved e-mail addresses. Without the list nobody is approved, except with `DEV_LOGIN`. No e-mail is sent yet, so there are two ways to sign in:
+The way in for grown-ups is "Přihlášení pro učitele", below the sets on the tab "Úlohy"; "Živá hra" asks for the same sign-in. Signed in, that place shows the role, "Odhlásit" and, for an administrator, "Učitelé".
 
-| Mode | When | Second step |
+| Role | Who | Key |
 |---|---|---|
-| `key` | deployed, `TEACHER_KEY` has 12 characters or more | "Klíč učitele": one key shared by the teachers |
-| code | `DEV_LOGIN` on a local address | a 6-digit code, shown on the screen |
-| off | anything else | `mail-off` |
+| administrator | the addresses in the secret `ADMINS`; can also host | the secret `ADMIN_KEY`, 12 characters or more |
+| teacher | added by an administrator in the app, at most 200 | own, made by the server |
 
-In key mode `/auth/start` answers the same for every address, and a wrong key and an address not on the list look the same. Wrong keys are limited per address and per IP.
+- "Učitelé" adds, removes and gives a new key. A key is shown once, with a message ready to pass on; only its hash is kept. A teacher's key is typed with or without dashes, in any case; `ADMIN_KEY` must match exactly. The field says to type the key exactly as written, the same for everybody.
+- Removing a teacher or making a new key ends that teacher's sign-ins at once. Running games go on.
+- `ADMINS` and `ADMIN_KEY` cannot be changed in the app. Rights are checked on the server at every call.
+- A wrong key, an unknown address and a removed teacher look the same. Ten wrong tries lock an address for 10 minutes.
+- Under `npm run dev` of `server/` the second step is a 6-digit code shown on the screen; without `ADMINS` everybody who signs in is an administrator.
 
 ## HTTP
 
 | Call | Answer |
 |---|---|
 | `POST /auth/start {email}` | `{ok, devCode?}`, or `{ok, mode: 'key'}` |
-| `POST /auth/verify {email, code}` (`code` is the key in key mode) | `{token, expires}` (12 h) |
+| `POST /auth/verify {email, code}` (`code` is the key in key mode) | `{token, expires, role: 'admin'\|'teacher'}` (12 h) |
+| `GET /me` with the token | `{role, email?}` or `login` |
+| `GET /teachers` (administrator, as the three below; else `not-admin`) | `{teachers: [{id, email, added, seen}]}`, times in ms, `seen` null = never |
+| `POST /teachers {email}` | `{teacher, key}`, `exists`, `teachers-full` |
+| `POST /teachers/<id>/key` | `{key}` or `no-teacher` |
+| `DELETE /teachers/<id>` | `{ok: true}` or `no-teacher` |
 | `POST /games` with the token, `{set, shapes, options: {speed, seconds}}` | `{pin, hostKey}`; `seconds` null keeps the set's times, 0 takes the limit away |
 | `GET /games/<pin>` | `{open: true}` or `bad-pin` |
 
@@ -70,11 +78,12 @@ Keys never go in an address. The first message says who it is.
 | Where | What | Until |
 |---|---|---|
 | `Game` | the set, shapes, names, ids, hashed keys, answers, points | "Zavřít hru" or "Zrušit hru", else 24 h after creation |
-| `Lobby` | hashes of e-mails, codes and tokens, times of sent codes and wrong keys | codes 10 min, tokens 12 h; expired rows are removed at a later sign-in request |
+| `Lobby` | teachers: e-mail, hash of the key, dates of adding and last sign-in | removed by an administrator |
+| `Lobby` | hashes of codes, tokens and of addresses that tried, times of sent codes and wrong keys | codes 10 min, tokens 12 h; expired rows are removed at a later sign-in request |
 | teacher's tab, `sessionStorage` | `globus-teacher` (token), `globus-live` (PIN and host key) | the tab is closed |
 | child's tab, `sessionStorage` | `globus-live` (PIN, id, key, name) | leaving the game, or the tab is closed |
 
-The e-mail address itself is not stored and not logged. Results are not kept. A deployed server keeps its objects in the EU (`JURISDICTION`) and has Cloudflare's request logs off (`server/wrangler.jsonc`).
+Teachers' e-mail addresses are stored readable, as the administrator has to see them; no address is logged. Results are not kept. A deployed server keeps its objects in the EU (`JURISDICTION`) and has Cloudflare's request logs off (`server/wrangler.jsonc`).
 
 ## Tests
 

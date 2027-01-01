@@ -1,6 +1,6 @@
 // `npm run dev`: the server on this computer only; `npm run dev -- --lan` opens it to the local network. DEV_LOGIN is set here and nowhere else, so that a deployment
-// cannot turn it on by accident. `npm run dev -- --port 8790` changes the port; TEACHERS and ORIGINS of the shell
-// are passed on when they are set.
+// cannot turn it on by accident. `npm run dev -- --port 8790` changes the port; ADMINS and ORIGINS of the shell
+// are passed on when they are set. Without ADMINS whoever signs in is an administrator.
 import { spawn } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -19,11 +19,11 @@ const origins = ['localhost', '127.0.0.1', ...lan]
 
 // The local runtime has no jurisdictions: an empty one takes the deployment's 'eu' away.
 const vars = ['DEV_LOGIN:1', 'JURISDICTION:', `ORIGINS:${process.env.ORIGINS ?? origins.join(',')}`]
-if (process.env.TEACHERS) vars.push(`TEACHERS:${process.env.TEACHERS}`)
+if (process.env.ADMINS) vars.push(`ADMINS:${process.env.ADMINS}`)
 
 if (lanOpen) {
   console.log(`\nPOZOR: server je teď dostupný ostatním v místní síti${lan.length ? ` (${lan.map((a) => `http://${a}:${port}`).join(', ')})` : ''}.`)
-  if (!process.env.TEACHERS) console.log('Není nastavené TEACHERS, takže kdokoli v síti se může přihlásit a zakládat hry.')
+  if (!process.env.ADMINS) console.log('Není nastavené ADMINS, takže kdokoli v síti se může přihlásit jako správce.')
   console.log('')
 }
 

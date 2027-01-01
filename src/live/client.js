@@ -35,14 +35,11 @@ export const forget = (storage) => box(storage).remove(PLACE)
 
 export function api(base, { fetch = (...a) => globalThis.fetch(...a), storage, now = Date.now } = {}) {
   const store = box(storage)
-  async function request(path, body, token) {
+  async function request(path, body, token, method = body === undefined ? 'GET' : 'POST') {
     let response
+    const headers = { ...(body !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) }
     try {
-      response = await fetch(base + path, body === undefined ? {} : {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
-        body: JSON.stringify(body),
-      })
+      response = await fetch(base + path, { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) })
     } catch {
       throw failure('offline')
     }
@@ -55,13 +52,36 @@ export function api(base, { fetch = (...a) => globalThis.fetch(...a), storage, n
     const kept = store.get(TOKEN)
     return kept && !(new Date(kept.expires).getTime() <= now()) ? kept.token : null
   }
+  /** 'admin', 'teacher', or null when not signed in. The server decides again at every call. */
+  const role = () => (token() ? store.get(TOKEN).role ?? 'teacher' : null)
+  const demote = (to) => { const kept = store.get(TOKEN); if (kept) store.set(TOKEN, { ...kept, role: to }) }
+  /** A call that needs the sign-in. One the server no longer takes is forgotten. */
+  async function signed(path, body, method) {
+    try {
+      return await request(path, body, token(), method)
+    } catch (e) {
+      if (e.code === 'login') store.remove(TOKEN)
+      if (e.code === 'not-admin') demote('teacher')
+      throw e
+    }
+  }
   return {
     token,
+    role,
+    async me() {
+      const out = await signed('/me')
+      demote(out.role)
+      return out
+    },
+    teachers: async () => (await signed('/teachers')).teachers,
+    addTeacher: (email) => signed('/teachers', { email }),
+    renewKey: (id) => signed(`/teachers/${encodeURIComponent(id)}/key`, {}),
+    removeTeacher: (id) => signed(`/teachers/${encodeURIComponent(id)}`, undefined, 'DELETE'),
     signOut: () => store.remove(TOKEN),
     start: (email) => request('/auth/start', { email }),
     async verify(email, code) {
       const out = await request('/auth/verify', { email, code })
-      store.set(TOKEN, { token: out.token, expires: out.expires })
+      store.set(TOKEN, { token: out.token, expires: out.expires, role: out.role })
       return out
     },
     async create(given, { set, shapes, options }) {

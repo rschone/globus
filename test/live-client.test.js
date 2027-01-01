@@ -326,3 +326,84 @@ test('the same name on another phone, or after a removal, comes with another key
   w.socket.up()
   assert.notEqual(w.socket.sent[0].key, first)
 })
+
+// ---------- teachers and the administrator ----------
+
+/** A fake server: `routes` maps "METHOD /path" to a body, or to `[status, body]`. */
+function account(routes, { now = () => 1000 } = {}) {
+  const calls = []
+  const storage = world().storage
+  const server = api('http://x', {
+    storage, now,
+    fetch: async (url, init = {}) => {
+      const method = init.method ?? 'GET'
+      const path = new URL(url).pathname
+      calls.push({ method, path, url, auth: init.headers?.Authorization, body: init.body && JSON.parse(init.body) })
+      const found = routes[`${method} ${path}`] ?? [404, { error: 'server' }]
+      const [status, body] = Array.isArray(found) ? found : [200, found]
+      return { ok: status < 400, json: async () => body }
+    },
+  })
+  return { server, calls, storage }
+}
+const signIn = (role) => ({ 'POST /auth/verify': { token: 'tok', expires: 5000, role } })
+
+test('the role is kept with the sign-in and goes with it', async () => {
+  let time = 1000
+  const { server } = account(signIn('admin'), { now: () => time })
+  assert.equal(server.role(), null)
+  await server.verify('a@b.cz', 'KEY')
+  assert.equal(server.role(), 'admin')
+  server.signOut()
+  assert.equal(server.role(), null)
+  await server.verify('a@b.cz', 'KEY')
+  time = 6000
+  assert.equal(server.role(), null)
+})
+
+test('me asks with the token; a sign-in the server ended is forgotten', async () => {
+  const routes = { ...signIn('admin'), 'GET /me': { role: 'teacher', email: 'a@b.cz' } }
+  const { server, calls } = account(routes)
+  await server.verify('a@b.cz', 'KEY')
+  assert.equal((await server.me()).role, 'teacher')
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).auth], ['GET', 'Bearer tok'])
+  assert.equal(server.role(), 'teacher')
+  routes['GET /me'] = [401, { error: 'login' }]
+  await assert.rejects(server.me(), { code: 'login' })
+  assert.equal(server.token(), null)
+})
+
+test('the administrator lists, adds, renews and removes; no e-mail goes in an address', async () => {
+  const teacher = { id: 'ID1', email: 'u@skola.cz', added: 1, seen: null }
+  const { server, calls } = account({
+    ...signIn('admin'),
+    'GET /teachers': { teachers: [teacher] },
+    'POST /teachers': { teacher, key: 'AAAA' },
+    'POST /teachers/ID1/key': { key: 'BBBB' },
+    'DELETE /teachers/ID1': { ok: true },
+  })
+  await server.verify('a@b.cz', 'KEY')
+  assert.deepEqual(await server.teachers(), [teacher])
+  assert.equal((await server.addTeacher('u@skola.cz')).key, 'AAAA')
+  assert.equal((await server.renewKey('ID1')).key, 'BBBB')
+  await server.removeTeacher('ID1')
+  assert.deepEqual(calls.slice(1).map((c) => [c.method, c.path, c.auth]), [
+    ['GET', '/teachers', 'Bearer tok'], ['POST', '/teachers', 'Bearer tok'],
+    ['POST', '/teachers/ID1/key', 'Bearer tok'], ['DELETE', '/teachers/ID1', 'Bearer tok'],
+  ])
+  assert.deepEqual(calls[2].body, { email: 'u@skola.cz' })
+  assert.ok(calls.every((c) => !c.url.includes('@')))
+})
+
+test('refused as administrator: signed in as a teacher from then on, or not at all', async () => {
+  const routes = { ...signIn('admin'), 'GET /teachers': [403, { error: 'not-admin' }], 'POST /teachers': [409, { error: 'exists' }] }
+  const { server } = account(routes)
+  await server.verify('a@b.cz', 'KEY')
+  await assert.rejects(server.addTeacher('u@skola.cz'), { code: 'exists' })
+  assert.equal(server.role(), 'admin')
+  await assert.rejects(server.teachers(), { code: 'not-admin' })
+  assert.deepEqual([server.token(), server.role()], ['tok', 'teacher'])
+  routes['GET /teachers'] = [401, { error: 'login' }]
+  await assert.rejects(server.teachers(), { code: 'login' })
+  assert.equal(server.token(), null)
+})

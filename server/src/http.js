@@ -2,6 +2,7 @@
 const STATUS = {
   'bad-email': 400, 'mail-off': 503, 'too-many': 429, 'bad-code': 401, login: 401, 'bad-set': 400, 'too-big': 413,
   'bad-pin': 404, full: 409, 'bad-name': 400, 'bad-key': 403, ended: 410, server: 500,
+  'not-admin': 403, exists: 409, 'teachers-full': 409, 'no-teacher': 404,
 }
 
 export const allowedOrigin = (origin, list) =>
@@ -19,7 +20,7 @@ export function corsHeaders(origin, list) {
   return {
     Vary: 'Origin',
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '600',
   }

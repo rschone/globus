@@ -2,7 +2,7 @@ import { loadAreas } from '../areas.js'
 import { riverPaths } from '../data.js'
 import { h } from '../dom.js'
 import { formatPoint } from '../geo.js'
-import { gameInAddress, heldPlace, mountLive } from '../live/ui.js'
+import { account, gameInAddress, heldPlace, mountLive } from '../live/ui.js'
 import { mountBuilder, kindName } from '../quiz/build.js'
 import { decode, linkOf, readHash } from '../quiz/codec.js'
 import { LEVELS, REGIONS, THEMES, another, available, composeSet } from '../quiz/compose.js'
@@ -138,7 +138,27 @@ const tasks = {
       h('div', { className: 'start' },
         h('button', { type: 'button', textContent: 'Nová sada', onclick: () => this.edit({ id: newId(), set: { v: 1, title: '', questions: [] } }, true) }),
         h('button', { type: 'button', textContent: 'Sestavit sadu', onclick: () => this.show({ name: 'compose' }) })),
+      this.signInRow(),
     ]
+  },
+
+  /** For the grown-ups, below everything a child comes for. */
+  signInRow() {
+    if (!LIVE) return null
+    const server = account()
+    const role = server.role()
+    const go = (flow) => () => this.goLive({ flow, done: this.view })
+    if (!role) return h('div', { className: 'account' }, h('button', { type: 'button', className: 'plain', textContent: 'Přihlášení pro učitele', onclick: go('login') }))
+    // Once per visit of the home screen: a removed teacher must not go on looking signed in.
+    if (this.asked !== this.view) {
+      const view = (this.asked = this.view)
+      server.me().catch(() => {}).then(() => { if (this.view === view && this.app.tool === this && server.role() !== role) this.render() })
+    }
+    return h('div', { className: 'account' },
+      h('p', { className: 'hint' }, `Přihlášení: ${role === 'admin' ? 'správce' : 'učitel'}`),
+      h('div', { className: 'buttons' },
+        role === 'admin' && h('button', { type: 'button', textContent: 'Učitelé', onclick: go('teachers') }),
+        h('button', { type: 'button', textContent: 'Odhlásit', onclick: () => { server.signOut(); this.render() } })))
   },
 
   /** An own set made from a ready one, opened for changes at once. */

@@ -17,6 +17,7 @@ export const CODE_TRIES = 5
 export const TOKEN_HOURS = 12
 export const GAME_HOURS = 24
 export const HELLO_MS = 10_000
+export const MAX_TEACHERS = 200
 
 /** Error code -> what to tell the person. The server sends the code only. */
 export const ERRORS = {
@@ -32,6 +33,10 @@ export const ERRORS = {
   'bad-name': `Napiš jméno nebo přezdívku, nejvýš ${NAME_MAX} znaků.`,
   'bad-key': 'Do této hry se už nejde vrátit.',
   ended: 'Hra už skončila.',
+  'not-admin': 'Tohle může dělat jen správce.',
+  exists: 'Tenhle e-mail už v seznamu je.',
+  'teachers-full': `Seznam je plný, vejde se ${MAX_TEACHERS} učitelů. Nejdřív někoho odeber.`,
+  'no-teacher': 'Tenhle záznam už v seznamu není. Obnov stránku.',
   offline: 'Nejde se spojit. Zkontroluj internet.',
   server: 'Server teď neodpovídá správně. Zkus to za chvíli.',
 }

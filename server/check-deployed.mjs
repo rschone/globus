@@ -14,7 +14,8 @@ const check = (ok, what) => {
 
 async function call(path, { body, method = body ? 'POST' : 'GET', headers } = {}) {
   const res = await fetch(base + path, { method, headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(10_000) })
-  return { status: res.status, cors: res.headers.get('access-control-allow-origin'), ...(await res.json().catch(() => ({}))) }
+  return { status: res.status, cors: res.headers.get('access-control-allow-origin'),
+    methods: res.headers.get('access-control-allow-methods'), ...(await res.json().catch(() => ({}))) }
 }
 
 const socketError = (pin) => new Promise((done) => {
@@ -29,13 +30,24 @@ try {
   const email = 'check@example.com'
   const start = await call('/auth/start', { body: { email } })
   check(!start.devCode && (start.mode === 'key' || start.error === 'mail-off'),
-    `sign-in shows no code (${start.mode === 'key' ? 'by TEACHER_KEY' : start.error === 'mail-off' ? 'off: TEACHER_KEY not set' : JSON.stringify(start)})`)
+    `sign-in shows no code (${start.mode === 'key' ? 'by key' : start.error === 'mail-off' ? 'off: ADMIN_KEY not set' : JSON.stringify(start)})`)
   const wrong = await call('/auth/verify', { body: { email, code: '000000' } })
   check(!wrong.token && ['bad-code', 'mail-off', 'too-many'].includes(wrong.error), `no sign-in without the key (${wrong.error})`)
   for (const headers of [{}, { Authorization: 'Bearer nonsense' }])
     check((await call('/games', { body: {}, headers })).error === 'login', 'no game without a sign-in')
+  const admin = [['GET', '/teachers'], ['POST', '/teachers', { email }], ['POST', '/teachers/x/key'], ['DELETE', '/teachers/x']]
+  for (const headers of [{}, { Authorization: 'Bearer nonsense' }]) {
+    const how = headers.Authorization ? 'with a false token' : 'without a sign-in'
+    check((await call('/me', { headers })).error === 'login', `/me refused ${how}`)
+    for (const [method, path, body] of admin) {
+      const out = await call(path, { method, body, headers })
+      check(out.status === 401 && out.error === 'login' && !out.teachers && !out.key, `${method} ${path} refused ${how}`)
+    }
+  }
   const preflight = (origin) => call('/games', { method: 'OPTIONS', headers: { Origin: origin } })
-  check((await preflight(OURS)).cors === OURS, `CORS lets ${OURS} in`)
+  const ours = await preflight(OURS)
+  check(ours.cors === OURS, `CORS lets ${OURS} in`)
+  check(ours.methods?.includes('DELETE'), 'CORS allows DELETE')
   for (const origin of ['https://example.com', 'http://localhost:5173', 'null'])
     check((await preflight(origin)).cors === null, `CORS keeps ${origin} out`)
   check((await call('/games/100000/stats', { headers: { Authorization: 'Bearer nonsense' } })).status === 404, '/stats is missing')

@@ -1,7 +1,7 @@
 // The Cloudflare side: routes, the two Durable Objects and their sockets. The rules are in the other modules.
 import { DurableObject } from 'cloudflare:workers'
 import { HELLO_MS, MAX_BODY, isPin } from '../../src/live/protocol.js'
-import { auth, cleanEmail, signInMode, teacherKey } from './auth.js'
+import { adminKey, auth, cleanEmail, signInMode } from './auth.js'
 import { createGame, prepareGame } from './game.js'
 import { corsHeaders, fail, isLocalHost, readJson, reply } from './http.js'
 import { counter } from './limits.js'
@@ -22,7 +22,8 @@ export class Lobby extends DurableObject {
   start(args) { return this.auth.start(args) }
   verify(args) { return this.auth.verify(args) }
   verifyKey(args) { return this.auth.verifyKey(args) }
-  teacher(args) { return this.auth.teacher(args) }
+  me(args) { return this.auth.me(args) }
+  manage(args) { return this.auth.manage(args) }
   blocked(ip) { return this.wrong.blocked(ip) }
   miss(ip) { this.wrong.hit(ip) }
 }
@@ -155,9 +156,9 @@ async function route(request, env, cors) {
   const lobby = named(env, env.LOBBY, 'lobby')
   const dev = env.DEV_LOGIN === '1'
   const local = dev && isLocalHost(url.hostname)
-  const list = { dev, teachers: env.TEACHERS }
   const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
   const game = (pin) => named(env, env.GAME, pin)
+  const who = { dev, admins: env.ADMINS, adminKey: adminKey(env) }
 
   if (request.method === 'POST' && (pathname === '/auth/start' || pathname === '/auth/verify')) {
     const { body, error } = await readJson(request, SMALL_BODY)
@@ -168,16 +169,38 @@ async function route(request, env, cors) {
     if (pathname === '/auth/start') {
       // The same for every address: nothing tells who is on the list.
       if (mode === 'key') return cleanEmail(body.email) ? reply({ ok: true, mode }, cors) : fail('bad-email', cors)
-      const out = await lobby.start({ ...list, ip, email: body.email })
+      const out = await lobby.start({ ...who, ip, email: body.email })
       return out.error ? fail(out.error, cors) : reply({ ok: true, ...sendCode(env, out.code) }, cors)
     }
-    const given = { ...list, email: body.email, code: body.code }
-    const out = mode === 'key' ? await lobby.verifyKey({ ...given, ip, key: teacherKey(env) }) : await lobby.verify(given)
-    return out.error ? fail(out.error, cors) : reply({ token: out.token, expires: out.expires }, cors)
+    const given = { ...who, email: body.email, code: body.code }
+    const out = mode === 'key' ? await lobby.verifyKey({ ...given, ip }) : await lobby.verify(given)
+    return out.error ? fail(out.error, cors) : reply({ token: out.token, expires: out.expires, role: out.role }, cors)
+  }
+
+  if (request.method === 'GET' && pathname === '/me') {
+    const user = await lobby.me({ ...who, token })
+    return user ? reply(user, cors) : fail('login', cors)
+  }
+
+  const teacher = /^\/teachers(?:\/([A-Za-z0-9_-]{1,40})(\/key)?)?$/.exec(pathname)
+  if (teacher) {
+    const [, id, renew] = teacher
+    const action = id
+      ? (renew ? request.method === 'POST' && 'rekey' : request.method === 'DELETE' && 'remove')
+      : (request.method === 'GET' && 'list') || (request.method === 'POST' && 'add')
+    if (!action) return missing(cors)
+    let email
+    if (action === 'add') {
+      const { body, error } = await readJson(request, SMALL_BODY)
+      if (error) return fail(error, cors)
+      email = body.email
+    }
+    const out = await lobby.manage({ ...who, token, action, id, email })
+    return out.error ? fail(out.error, cors) : reply(out, cors)
   }
 
   if (request.method === 'POST' && pathname === '/games') {
-    if (!(await lobby.teacher({ ...list, token }))) return fail('login', cors)
+    if (!(await lobby.me({ ...who, token }))) return fail('login', cors)
     const { body, error } = await readJson(request, MAX_BODY)
     if (error) return fail(error, cors)
     const ready = prepareGame(body)

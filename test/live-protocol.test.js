@@ -75,3 +75,7 @@ test('a player answers and leaves, the host runs the game', () => {
 test('error texts have no em dash', () => {
   for (const text of Object.values(ERRORS)) assert.doesNotMatch(text, /—/)
 })
+
+test('the errors of the teachers list have their words', () => {
+  for (const code of ['not-admin', 'exists', 'teachers-full', 'no-teacher']) assert.ok(ERRORS[code], code)
+})

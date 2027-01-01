@@ -1,5 +1,9 @@
-// Teacher sign-in: codes, tokens and the list of approved addresses. Only hashes are kept. No Cloudflare here.
-import { CODE_LENGTH, CODE_MINUTES, CODE_TRIES, TOKEN_HOURS } from '../../src/live/protocol.js'
+// Sign-in of administrators and teachers, and the list of teachers. No Cloudflare here.
+//
+// Administrators are the ADMINS variable and ADMIN_KEY; they are never stored. Teachers are kept as
+// `teacher:<id>` with their address, the hash of their key and two dates. A token says what it was made with, and
+// that is looked up again at every use: removing a teacher or changing a key ends the sign-ins at once.
+import { CODE_LENGTH, CODE_MINUTES, CODE_TRIES, MAX_TEACHERS, TOKEN_HOURS } from '../../src/live/protocol.js'
 import { counter } from './limits.js'
 import { below, hash, newKey } from './secret.js'
 
@@ -11,16 +15,19 @@ export const KEY_MIN = 12
 export const KEY_TRIES = 10
 const KEY_WINDOW = 10 * 60_000
 
+// A teacher's key, typed from paper: no 0 O 1 I L.
+export const KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
 /**
- * How one signs in: 'code' (developer's machine, the code is shown), 'key' (the shared TEACHER_KEY, until e-mail
- * can be sent) or 'off'. A short key counts as none.
+ * How one signs in: 'code' (developer's machine, the code is shown), 'key' (own keys, until e-mail can be sent)
+ * or 'off'. A short ADMIN_KEY counts as none.
  */
 export function signInMode(env, localHost) {
   if (env.DEV_LOGIN === '1') return localHost ? 'code' : 'off'
-  return teacherKey(env) ? 'key' : 'off'
+  return adminKey(env) ? 'key' : 'off'
 }
-export function teacherKey(env) {
-  const key = typeof env.TEACHER_KEY === 'string' ? env.TEACHER_KEY.trim() : ''
+export function adminKey(env) {
+  const key = typeof env.ADMIN_KEY === 'string' ? env.ADMIN_KEY.trim() : ''
   return key.length >= KEY_MIN ? key : null
 }
 
@@ -34,15 +41,31 @@ export function cleanEmail(value) {
 
 const emailHash = (email) => hash(`email:${email}`)
 const codeHash = (email, code) => hash(`code:${email}:${code}`)
+// Dashes, spaces and case do not matter.
+const teacherKeyHash = (typed) => hash(`teacher:${typed.replace(/[\s\p{Pd}]/gu, '').toUpperCase()}`)
 
-/** `teachers` is the TEACHERS variable. Without a list nobody is approved, except with DEV_LOGIN. */
-async function approved(id, { teachers, dev }) {
-  const list = String(teachers ?? '').split(/[\s,]+/).filter(Boolean)
-  if (!list.length) return Boolean(dev)
-  return (await Promise.all(list.map((e) => emailHash(e.toLowerCase())))).includes(id)
+function makeTeacherKey() {
+  const chars = Array.from({ length: 16 }, () => KEY_ALPHABET[below(KEY_ALPHABET.length)]).join('')
+  return chars.match(/.{4}/g).join('-')
 }
 
-/** `store` is the key-value store of `sql-store.js`. Every method answers with `{error}` or its result. */
+const adminList = (admins) => String(admins ?? '').split(/[\s,]+/).filter(Boolean).map((e) => e.toLowerCase())
+
+/** The listed address with this hash, or undefined. Read from the variable every time. */
+async function listedAdmin(id, admins) {
+  const list = adminList(admins)
+  const hashes = await Promise.all(list.map(emailHash))
+  return list[hashes.indexOf(id)]
+}
+
+/** Without a list every address is an administrator, on a developer's machine only. */
+const adminByCode = async (id, { admins, dev }) =>
+  Boolean(dev) && (!adminList(admins).length || Boolean(await listedAdmin(id, admins)))
+
+/**
+ * `store` is the key-value store of `sql-store.js`. Every method answers with `{error}` or its result. The
+ * `who` of a call is `{dev, admins, adminKey}` from the variables.
+ */
 export function auth(store, now = Date.now) {
   const perAddress = counter(SENDS_PER_ADDRESS, SEND_WINDOW, now)
   const wrongKeys = counter(KEY_TRIES, KEY_WINDOW, now)
@@ -52,19 +75,88 @@ export function auth(store, now = Date.now) {
       for (const [key, value] of store.entries(prefix)) if (value.expires <= now()) store.delete(key)
   }
 
-  function grant(email, token, tokenHash) {
+  const teachers = () => store.entries('teacher:').map(([key, value]) => ({ id: key.slice('teacher:'.length), ...value }))
+  const byEmail = (email) => teachers().find((t) => t.email === email)
+  const shown = ({ id, email, added, seen }) => ({ id, email, added, seen })
+
+  function grant(tokenHash, token, role, what) {
     const expires = now() + TOKEN_HOURS * 3_600_000
-    store.put(`token:${tokenHash}`, { email, expires })
-    return { token, expires }
+    store.put(`token:${tokenHash}`, { ...what, expires })
+    return { token, expires, role }
+  }
+
+  /** The teacher's sign-in, which also notes the date. */
+  function signedIn(teacher, tokenHash, token) {
+    const { id, ...record } = teacher
+    store.put(`teacher:${id}`, { ...record, seen: now() })
+    return grant(tokenHash, token, 'teacher', { teacher: id, key: record.key })
+  }
+
+  /** `{role, email?}` of a token as things stand now, or null. */
+  async function me({ token, dev, admins, adminKey: secret }) {
+    if (typeof token !== 'string' || !token || token.length > 100) return null
+    const row = store.get(`token:${await hash(token)}`)
+    if (!row || !(row.expires > now())) return null
+    if (row.teacher) {
+      const record = store.get(`teacher:${row.teacher}`)
+      return record && record.key === row.key ? { role: 'teacher', email: record.email } : null
+    }
+    // Tokens of the version before carry neither, and are worth nothing.
+    if (!row.admin) return null
+    const email = await listedAdmin(row.email, admins)
+    const good = row.admin === 'dev'
+      ? await adminByCode(row.email, { admins, dev })
+      : Boolean(!dev && secret && email && row.admin === (await hash(`admin:${secret}`)))
+    return good ? { role: 'admin', ...(email && { email }) } : null
+  }
+
+  async function add(given) {
+    const email = cleanEmail(given)
+    if (!email) return { error: 'bad-email' }
+    const key = makeTeacherKey()
+    const record = { email, key: await teacherKeyHash(key), added: now(), seen: null }
+    const id = newKey().slice(0, 16)
+    // No await from here: two requests must not add one address twice.
+    if (byEmail(email)) return { error: 'exists' }
+    if (teachers().length >= MAX_TEACHERS) return { error: 'teachers-full' }
+    store.put(`teacher:${id}`, record)
+    return { teacher: shown({ id, ...record }), key }
+  }
+
+  async function rekey(id) {
+    const key = makeTeacherKey()
+    const hashed = await teacherKeyHash(key)
+    const record = store.get(`teacher:${id}`)
+    if (!record) return { error: 'no-teacher' }
+    store.put(`teacher:${id}`, { ...record, key: hashed })
+    return { key }
+  }
+
+  function remove(id) {
+    if (!store.get(`teacher:${id}`)) return { error: 'no-teacher' }
+    store.delete(`teacher:${id}`)
+    return { ok: true }
   }
 
   return {
-    /** `code` is there only for an approved address; what the caller answers must not depend on anything else. */
-    async start({ email, ip, ...list }) {
+    me,
+
+    /** What only an administrator may do; the right is checked here, with the deed. */
+    async manage({ action, id, email, ...who }) {
+      const user = await me(who)
+      if (!user) return { error: 'login' }
+      if (user.role !== 'admin') return { error: 'not-admin' }
+      if (action === 'list') return { teachers: teachers().map(shown).sort((a, b) => a.email.localeCompare(b.email, 'cs')) }
+      if (action === 'add') return add(email)
+      return action === 'rekey' ? rekey(id) : remove(id)
+    },
+
+    /** `code` is there only for a known address; what the caller answers must not depend on anything else. */
+    async start({ email, ip, ...who }) {
       const address = cleanEmail(email)
       if (!address) return { error: 'bad-email' }
       const id = await emailHash(address)
-      const may = await approved(id, list)
+      const admin = await adminByCode(id, who)
       const code = String(below(10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0')
       const hashed = await codeHash(address, code)
       // No await from here: two requests must not both pass the limit.
@@ -72,55 +164,55 @@ export function auth(store, now = Date.now) {
       const sends = (store.get(`sends:${id}`)?.at ?? []).filter((t) => t > now() - SEND_WINDOW)
       if (sends.length >= SENDS || !perAddress.hit(ip)) return { error: 'too-many' }
       store.put(`sends:${id}`, { at: [...sends, now()], expires: now() + SEND_WINDOW })
-      if (!may) return {}
+      if (!admin && !byEmail(address)) return {}
       store.put(`code:${id}`, { hash: hashed, tries: 0, expires: now() + CODE_MINUTES * 60_000 })
       return { code }
     },
 
-    /** `code` is what was typed, `key` is TEACHER_KEY. A wrong key and an address not approved look the same. */
-    async verifyKey({ email, code, key, ip, ...list }) {
+    /**
+     * `code` is the typed key: ADMIN_KEY for a listed address, else the teacher's own. A wrong key, an unknown
+     * address and a removed teacher look the same.
+     */
+    async verifyKey({ email, code, ip, admins, adminKey: secret }) {
       const address = cleanEmail(email)
       if (!address || typeof code !== 'string' || code.length > 1000) return { error: 'bad-code' }
       const id = await emailHash(address)
-      const right = (await hash(`key:${code.trim()}`)) === (await hash(`key:${key}`))
-      const may = await approved(id, list)
+      const listed = await listedAdmin(id, admins)
+      const typedAdmin = await hash(`admin:${code.trim()}`)
+      const adminMark = await hash(`admin:${secret}`)
+      const typedTeacher = await teacherKeyHash(code)
       const token = newKey()
       const tokenHash = await hash(token)
       // No await from here: guesses sent at once must not all pass the limit.
       sweep()
       const tries = (store.get(`tries:${id}`)?.at ?? []).filter((t) => t > now() - KEY_WINDOW)
       if (tries.length >= KEY_TRIES || wrongKeys.blocked(ip)) return { error: 'too-many' }
-      if (!right || !may) {
-        wrongKeys.hit(ip)
-        store.put(`tries:${id}`, { at: [...tries, now()], expires: now() + KEY_WINDOW })
-        return { error: 'bad-code' }
-      }
-      return grant(id, token, tokenHash)
+      if (secret && listed && typedAdmin === adminMark) return grant(tokenHash, token, 'admin', { email: id, admin: adminMark })
+      const teacher = byEmail(address)
+      if (teacher && teacher.key === typedTeacher) return signedIn(teacher, tokenHash, token)
+      wrongKeys.hit(ip)
+      store.put(`tries:${id}`, { at: [...tries, now()], expires: now() + KEY_WINDOW })
+      return { error: 'bad-code' }
     },
 
-    async verify({ email, code, ...list }) {
+    /** The code of a developer's machine. */
+    async verify({ email, code, ...who }) {
       const address = cleanEmail(email)
       if (!address || typeof code !== 'string' || code.length > 20) return { error: 'bad-code' }
       const id = await emailHash(address)
       const given = await codeHash(address, code.trim())
-      const may = await approved(id, list)
+      const admin = await adminByCode(id, who)
       const token = newKey()
       const tokenHash = await hash(token)
+      const teacher = byEmail(address)
       const row = store.get(`code:${id}`)
-      if (!may || !row || row.expires <= now() || row.tries >= CODE_TRIES) return { error: 'bad-code' }
+      if (!(admin || teacher) || !row || row.expires <= now() || row.tries >= CODE_TRIES) return { error: 'bad-code' }
       if (row.hash !== given) {
         store.put(`code:${id}`, { ...row, tries: row.tries + 1 })
         return { error: 'bad-code' }
       }
       store.delete(`code:${id}`)
-      return grant(id, token, tokenHash)
-    },
-
-    /** May this token create a game now? The list is read again: a removed teacher's token is worth nothing. */
-    async teacher({ token, ...list }) {
-      if (typeof token !== 'string' || !token || token.length > 100) return false
-      const row = store.get(`token:${await hash(token)}`)
-      return Boolean(row && row.expires > now() && (await approved(row.email, list)))
+      return admin ? grant(tokenHash, token, 'admin', { email: id, admin: 'dev' }) : signedIn(teacher, tokenHash, token)
     },
   }
 }

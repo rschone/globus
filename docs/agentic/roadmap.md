@@ -6,7 +6,7 @@
 
 | # | Plan | Notes |
 |---|---|---|
-| 1 | Sign-in to the live game by an e-mailed code | the [live game](features/live.md) is built, with a shared teachers' key instead; what is open is below |
+| 1 | Sign-in to the live game by an e-mailed code | the [live game](features/live.md) is built, with a key per teacher instead; what is open is below |
 | 2 | Star rating 1 to 5 with an optional private message | readable only by an admin, who signs in. Run locally first |
 | 3 | Classes joined by a class code and a nickname | no personal data of children |
 
@@ -20,7 +20,7 @@ Apart from the live game, the published app has no backend and no accounts. Ques
 
 Decided:
 
-- Only approved teachers host at first.
+- Only teachers added by an administrator host.
 - Results are not kept until classes exist.
 - Points for speed are off by default.
 
@@ -28,6 +28,7 @@ Open:
 
 - A service that sends the e-mails with the code.
 - A data processing agreement.
+- What teachers are told about their stored e-mail address.
 - A try in a real school network.
 
 ## Before the first showing
