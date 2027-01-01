@@ -95,5 +95,331 @@
   ],
   "country:Svatá Helena": [
     "Svatá Helena (ostrov)"
+  ],
+  "city:Malé": [
+    "Male"
+  ],
+  "city:Victoria": [
+    "Victoria (Seychely)"
+  ],
+  "city:San José": [
+    "San José (Kostarika)"
+  ],
+  "city:Nassau": [
+    "Nassau (Bahamy)"
+  ],
+  "city:St. John's": [
+    "St. John's (Antigua a Barbuda)"
+  ],
+  "city:Georgetown": [
+    "Georgetown (Guyana)"
+  ],
+  "city:Tarawa": [
+    "Jižní Tarawa"
+  ],
+  "city:Brest": [
+    "Brest (Francie)"
+  ],
+  "city:Beira": [
+    "Beira (Mosambik)"
+  ],
+  "city:Halifax": [
+    "Halifax (Nové Skotsko)"
+  ],
+  "city:Kansas City": [
+    "Kansas City (Missouri)"
+  ],
+  "city:Charlotte": [
+    "Charlotte (Severní Karolína)"
+  ],
+  "city:Mérida": [
+    "Mérida (Yucatán)"
+  ],
+  "city:San Juan": [
+    "San Juan (Portoriko)"
+  ],
+  "city:Cartagena": [
+    "Cartagena (Kolumbie)"
+  ],
+  "city:Santa Cruz": [
+    "Santa Cruz de la Sierra"
+  ],
+  "city:Salvador": [
+    "Salvador (Brazílie)"
+  ],
+  "city:Mendoza": [
+    "Mendoza (Argentina)"
+  ],
+  "city:Concepción": [
+    "Concepción (Chile)"
+  ],
+  "city:Veracruz": [
+    "Veracruz (Veracruz)"
+  ],
+  "city:Darwin": [
+    "Darwin (Austrálie)"
+  ],
+  "range:Kordillery": [
+    "Kordillery"
+  ],
+  "range:Sierra Nevada": [
+    "Sierra Nevada (USA)"
+  ],
+  "range:Sierra Nevada (Španělsko)": [
+    "Sierra Nevada"
+  ],
+  "range:Rudohoří (Slovensko)": [
+    "Slovenské rudohoří"
+  ],
+  "range:Balkán (Stara planina)": [
+    "Stara planina"
+  ],
+  "range:Kamerunské pohoří": [
+    "Kamerunské hory"
+  ],
+  "range:Barisan": [
+    "Barisanské pohoří"
+  ],
+  "range:Macdonnellovo pohoří": [
+    "MacDonnellovo pohoří"
+  ],
+  "range:Novozélandské Alpy": [
+    "Jižní Alpy (Nový Zéland)"
+  ],
+  "range:Sudety": [],
+  "plain:Orinocká nížina (Llanos)": [
+    "Llanos"
+  ],
+  "plain:Nullarborská plošina": [
+    "Nullarbor"
+  ],
+  "plain:Přičernomořská nížina": [
+    "Černomořská nížina"
+  ],
+  "desert:Arabská (Východní) poušť": [
+    "Východní poušť"
+  ],
+  "desert:Dašt-e Lút": [
+    "Lút"
+  ],
+  "plateau:Mato Grosso": [],
+  "plateau:Katanžská plošina": [
+    "Katanga (planina)"
+  ],
+  "plateau:Ozarkská plošina": [
+    "Ozark Plateau"
+  ],
+  "basin:Transylvánská plošina": [
+    "Transylvánská vysočina"
+  ],
+  "island:Devonský ostrov": [
+    "Devon (ostrov)"
+  ],
+  "island:Southamptonův ostrov": [
+    "Southampton (ostrov)"
+  ],
+  "island:Srí Lanka (Cejlon)": [
+    "Cejlon"
+  ],
+  "island:Borneo (Kalimantan)": [
+    "Borneo"
+  ],
+  "island:Sulawesi (Celebes)": [
+    "Sulawesi"
+  ],
+  "island:Japonské ostrovy": [
+    "Japonské souostroví"
+  ],
+  "island:Severní ostrov": [
+    "Severní ostrov (Nový Zéland)"
+  ],
+  "island:Jižní ostrov": [
+    "Jižní ostrov (Nový Zéland)"
+  ],
+  "island:Mikronésie": [
+    "Mikronésie (region)"
+  ],
+  "island:Kiribati": [
+    "Kiribati"
+  ],
+  "island:Tuamotu": [
+    "Tuamotu"
+  ],
+  "peninsula:Gydanský poloostrov": [
+    "Gydský poloostrov"
+  ],
+  "peninsula:Liao-tungský poloostrov": [
+    "Liao-tung"
+  ],
+  "peninsula:Lej-čouský poloostrov": [
+    "Poloostrov Lej-čou"
+  ],
+  "peninsula:Gaspéský poloostrov": [
+    "Gaspésie"
+  ],
+  "peninsula:Eyrův poloostrov": [
+    "Eyreův poloostrov"
+  ],
+  "peninsula:Valdésův poloostrov": [
+    "Valdés (poloostrov)"
+  ],
+  "cape:Mys da Roca": [
+    "Cabo da Roca"
+  ],
+  "cape:Mys Skagen": [
+    "Grenen"
+  ],
+  "cape:Mys Matapan": [
+    "Matapan"
+  ],
+  "cape:Mys Marroquí (Tarifa)": [
+    "Mys Tarifa"
+  ],
+  "cape:Mys Piai": [
+    "Tanjung Piai"
+  ],
+  "cape:Mys Ras ben Sakka": [
+    "Angela (mys)"
+  ],
+  "cape:Mys Hafun (Ras Hafun)": [
+    "Hafun"
+  ],
+  "cape:Mys Lopatka": [
+    "Lopatka (mys)"
+  ],
+  "cape:Mys Murchison": [
+    "Murchison (mys)"
+  ],
+  "cape:Mys Pariñas": [
+    "Punta Pariñas"
+  ],
+  "peak:Smrk (Beskydy)": [
+    "Smrk (Moravskoslezské Beskydy)"
+  ],
+  "peak:Bezděz": [
+    "Bezděz (Ralská pahorkatina)"
+  ],
+  "peak:Monte Rosa (Dufourspitze)": [
+    "Dufourspitze"
+  ],
+  "peak:Margherita (Mount Stanley)": [
+    "Mount Stanley"
+  ],
+  "peak:Štít Ismaila Samaního": [
+    "Qullai Ismoili Somoni"
+  ],
+  "peak:Štít vítězství (Džengiš Čokusu)": [
+    "Džengiš Čokusu"
+  ],
+  "peak:Gongga Shan": [
+    "Miňa Gangkar"
+  ],
+  "peak:Ključevská sopka": [
+    "Ključevskaja"
+  ],
+  "river:Mura": [
+    "Mura (přítok Drávy)"
+  ],
+  "river:Mosa": [
+    "Máza"
+  ],
+  "river:Varta": [
+    "Warta"
+  ],
+  "river:Bug": [
+    "Západní Bug"
+  ],
+  "river:Oka": [
+    "Oka (přítok Volhy)"
+  ],
+  "river:Si-ťiang (Západní řeka)": [
+    "Si-ťiang"
+  ],
+  "river:Irawadi": [
+    "Iravádí"
+  ],
+  "river:Čao Praja": [
+    "Menam-Čao-Praja"
+  ],
+  "river:Godávarí": [
+    "Gódávarí"
+  ],
+  "river:Helmand": [
+    "Hilmand (řeka)"
+  ],
+  "river:Red River": [
+    "Red River (přítok Mississippi)"
+  ],
+  "river:Slave": [
+    "Otročí řeka"
+  ],
+  "river:Rio Negro": [
+    "Río Negro (přítok Amazonky)"
+  ],
+  "river:Purús": [
+    "Purus"
+  ],
+  "river:Červená řeka": [
+    "Rudá řeka"
+  ],
+  "river:Enns": [
+    "Enže"
+  ],
+  "lake:Chöwsgöl": [
+    "Chövsgöl núr"
+  ],
+  "lake:Voltova přehrada": [
+    "Volta (přehradní nádrž)"
+  ],
+  "lake:Karibská přehrada": [
+    "Kariba"
+  ],
+  "lake:Nikaragujské jezero": [
+    "Nikaragua (jezero)"
+  ],
+  "lake:Athabaské jezero": [
+    "Athabasca (jezero)"
+  ],
+  "lake:Lipno": [
+    "Vodní nádrž Lipno"
+  ],
+  "lake:Orlík": [
+    "Vodní nádrž Orlík"
+  ],
+  "lake:Nové Mlýny": [
+    "Vodní dílo Nové Mlýny"
+  ],
+  "lake:Nechranice": [
+    "Vodní nádrž Nechranice"
+  ],
+  "lake:Rozkoš": [
+    "Vodní nádrž Rozkoš"
+  ],
+  "lake:Slezská Harta": [
+    "Vodní nádrž Slezská Harta"
+  ],
+  "lake:Slapy": [
+    "Vodní nádrž Slapy"
+  ],
+  "lake:Švihov": [
+    "Vodní nádrž Švihov"
+  ],
+  "sea:Fundy": [
+    "Záliv Fundy"
+  ],
+  "strait:Tuniský průliv": [
+    "Sicilský průliv"
+  ],
+  "strait:Doverský průliv": [
+    "Calaiská úžina"
+  ],
+  "strait:Karské průlivy": [
+    "Karská vrata"
+  ],
+  "waterfall:Yosemitské vodopády": [
+    "Yosemitský vodopád"
+  ],
+  "cape:Mys Barrow": [
+    "Point Barrow"
   ]
 }

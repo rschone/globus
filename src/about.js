@@ -13,6 +13,9 @@ const ODBL = a('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL 1.0')
 // Each entry: [what it is used for, the source and its licence]. Required notices keep their original wording.
 const SOURCES = [
   ['Státy, jezera, řeky, ledovce', `${a('https://www.naturalearthdata.com/about/terms-of-use/', 'Natural Earth')}, volné dílo (public domain).`],
+  ['Řeky, které v Natural Earth chybí nebo nejsou celé', `data © ${a('https://www.openstreetmap.org/copyright', 'přispěvatelé OpenStreetMap')}, licence ${ODBL}. Jsou to třeba Jizera, Berounka, Otava nebo Tisa.
+    Soubory s řekami jsme z OpenStreetMap a Natural Earth spojili, zjednodušili a nabízíme je dál pod stejnou licencí: ${a(`${BASE}data/rivers.json`, 'přehledný')}, ${a(`${BASE}data/detail/rivers.json`, 'podrobný')} a ${a(`${BASE}data/river-paths.json`, 'celé toky')}.`],
+  ['Názvy a údaje o místech', `${a('https://www.naturalearthdata.com/about/terms-of-use/', 'Natural Earth')}, volné dílo (public domain), a ${a('https://www.wikidata.org/wiki/Wikidata:Licensing', 'Wikidata')}, licence CC0.`],
   ['Časová pásma', `${a('https://github.com/evansiroky/timezone-boundary-builder', 'timezone-boundary-builder')}, data © ${a('https://www.openstreetmap.org/copyright', 'přispěvatelé OpenStreetMap')}, licence ${ODBL}.
     <span lang="en">Contains information from timezone-boundary-builder, which is made available here under the Open Database License (ODbL).</span>
     Data jsme zjednodušili a nabízíme je dál pod stejnou licencí: ${a(`${BASE}data/timezones.json`, 'přehledná')} a ${a(`${BASE}data/detail/timezones.json`, 'podrobná verze')}.`],

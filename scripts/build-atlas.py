@@ -2,6 +2,7 @@
 
 Run from the project root: raw/venv/bin/python scripts/build-atlas.py [part ...]
 Parts: climate people biomes quakes night. All of them without an argument.
+The part `cities` writes only the values of cities (climate includes it) and leaves the pictures alone.
 """
 import gzip
 import json
@@ -72,12 +73,22 @@ def cities():
     return json.loads(subprocess.check_output(["node", "-e", code]))
 
 
-def climate():
+def grids():
     temperature, rain = cru("tmp"), cru("pre").sum(0)
-    january, july, rain = (spread(g, 6) for g in (temperature[0], temperature[6], rain))
+    return [spread(g, 6) for g in (temperature[0], temperature[6], rain)]
+
+
+def climate():
+    january, july, rain = grids()
     classes("january", january, TEMPERATURE, 2)
     classes("july", july, TEMPERATURE, 2)
     classes("rain", rain, RAIN, 2)
+    city_climate(january, july, rain)
+
+
+def city_climate(january=None, july=None, rain=None):
+    if january is None:
+        january, july, rain = grids()
     out = {}
     for name, lat, lon in cities():
         at = int((90 - lat) * 6), int((lon + 180) * 6)
@@ -168,4 +179,4 @@ def night():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for part in sys.argv[1:] or ["climate", "people", "biomes", "quakes", "night"]:
-        {"climate": climate, "people": people, "biomes": biomes, "quakes": quakes, "night": night}[part]()
+        {"climate": climate, "cities": city_climate, "people": people, "biomes": biomes, "quakes": quakes, "night": night}[part]()

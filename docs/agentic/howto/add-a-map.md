@@ -3,6 +3,7 @@
 [Index](../README.md). Contract: [architecture](../architecture.md#module-contracts). Behaviour of existing maps: [maps](../features/maps.md).
 
 1. Add an object to `maps` in `src/maps.js`. Set `group` to a key of `groups`; the menu shows maps by group, in array order within one. A new theme is a new `groups` entry. If it needs controls, overlays or own data, make a module in `src/layers/` like `src/layers/water.js` and import it.
+   - `labels` returns every name it can show (`named` of `src/paint.js`) and `names` lists the categories on by default ([labels](../features/labels.md#categories)).
 2. Write `draw` with sizes proportional to `W` (line widths as `n * W / 8192`). Use `pathOf`, `water`, `borders` from `src/paint.js` and the `data` argument. Paint the whole canvas, or set `image`.
 3. A new `image` also needs tiles of the same name in `public/tiles/index.json` (`scripts/build-tiles.py`, or `scripts/build-atlas.py` as for `night`). Without them the detail patch is not opaque. Set `coarse` if the picture is coarser than the drawn maps.
    - A value on a world grid needs no image: add a `classes` picture in `scripts/build-atlas.py` and a map in `src/layers/grids.js`.

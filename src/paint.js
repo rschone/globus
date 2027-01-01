@@ -1,9 +1,15 @@
+import { categoryOf } from './filter.js'
 import { places } from './places.js'
 
 export const INK = '#14263d'
 export const kinds = (...list) => places.filter((p) => list.includes(p.kind))
-/** Cities for maps that are not about them: they appear only when zoomed in, to help find the way. */
-export const towns = () => kinds('city').map((p) => ({ ...p, rank: Math.max(p.rank, 4) }))
+/** The rank for a city on a map that is not about cities: it appears only when zoomed in, to help find the way. */
+export const town = (p) => Math.max(p.rank, 4)
+/**
+ * Every named place of geography, so that any map can offer it under its category switch.
+ * `ranks` gives a kind another rank on this map, as a function of the place.
+ */
+export const named = (ranks = {}) => places.filter((p) => categoryOf(p.kind)).map((p) => (ranks[p.kind] ? { ...p, rank: ranks[p.kind](p) } : p))
 export const colorRow = (rows) => `<ul class="legend-rows">${rows.map(([c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul>`
 
 /** True for an edge that only exists because the source data is cut at the 180th meridian or the pole. */

@@ -1,3 +1,7 @@
+import land from './places/land.js'
+import * as settlements from './places/settlements.js'
+import water from './places/water.js'
+
 // [name, lat, lon, rank, extra]; rank 1 is always labelled, 4 only when zoomed in close.
 const raw = {
   continent: [
@@ -87,7 +91,7 @@ const raw = {
     ['Liberec', 50.77, 15.058, 4], ['Olomouc', 49.594, 17.251, 4], ['České Budějovice', 48.975, 14.474, 4],
     ['Hradec Králové', 50.21, 15.833, 4], ['Ústí nad Labem', 50.66, 14.04, 4], ['Pardubice', 50.038, 15.779, 4],
     ['Zlín', 49.227, 17.667, 4], ['Jihlava', 49.396, 15.591, 4], ['Karlovy Vary', 50.231, 12.872, 4],
-    ['Bratislava', 48.148, 17.107, 3], ['Vídeň', 48.208, 16.373, 3], ['Berlín', 52.52, 13.405, 2], ['Varšava', 52.23, 21.012, 3],
+    ['Vídeň', 48.208, 16.373, 3], ['Bratislava', 48.148, 17.107, 3], ['Berlín', 52.52, 13.405, 2], ['Varšava', 52.23, 21.012, 3],
     ['Budapešť', 47.498, 19.04, 3], ['Paříž', 48.857, 2.352, 2], ['Londýn', 51.507, -0.128, 1], ['Madrid', 40.417, -3.704, 2],
     ['Lisabon', 38.722, -9.139, 3], ['Řím', 41.903, 12.496, 2], ['Atény', 37.984, 23.728, 3], ['Istanbul', 41.01, 28.96, 3],
     ['Ankara', 39.933, 32.86, 3], ['Kyjev', 50.45, 30.523, 2], ['Moskva', 55.756, 37.617, 1], ['Petrohrad', 59.939, 30.316, 3],
@@ -124,7 +128,7 @@ const raw = {
     ['Sevilla', 37.389, -5.984, 5], ['Porto', 41.15, -8.61, 5], ['Manchester', 53.48, -2.243, 5], ['Birmingham', 52.486, -1.89, 5],
     ['Edinburgh', 55.953, -3.189, 5], ['Göteborg', 57.709, 11.975, 5], ['Bergen', 60.39, 5.33, 5], ['Soluň', 40.64, 22.944, 5],
     ['Alexandrie', 31.2, 29.919, 5], ['Casablanca', 33.573, -7.59, 5], ['Alžír', 36.754, 3.059, 5], ['Tunis', 36.806, 10.181, 5],
-    ['Tripolis', 32.887, 13.19, 5], ['Chartúm', 15.5, 32.56, 5], ['Kinshasa', -4.325, 15.322, 5], ['Luanda', -8.839, 13.29, 5],
+    ['Tripolis', 32.887, 13.19, 5], ['Chartúm', 15.5, 32.56, 5], ['Kinshasa', -4.325, 15.322, 3], ['Luanda', -8.839, 13.29, 5],
     ['Abidžan', 5.36, -4.01, 5], ['Akkra', 5.604, -0.187, 5], ['Dar es Salaam', -6.792, 39.208, 5], ['Antananarivo', -18.879, 47.508, 5],
     ['Damašek', 33.513, 36.292, 5], ['Bagdád', 33.315, 44.366, 5], ['Rijád', 24.713, 46.675, 5], ['Mekka', 21.389, 39.858, 5],
     ['Kábul', 34.555, 69.207, 5], ['Karáčí', 24.861, 67.01, 5], ['Láhaur', 31.55, 74.343, 5], ['Kalkata', 22.573, 88.364, 5],
@@ -149,16 +153,53 @@ const raw = {
     ['Opava', 49.938, 17.905, 6], ['Frýdek-Místek', 49.685, 18.35, 6],
   ],
   point: [
-    ['Severní pól', 90, 0, 1], ['Jižní pól', -90, 0, 1], ['Greenwich', 51.478, 0, 4], ['Mariánský příkop', 11.35, 142.2, 2],
-    ['Mys Dobré naděje', -34.357, 18.474, 4], ['Mys Horn', -55.98, -67.27, 3], ['Suezský průplav', 30.6, 32.33, 4], ['Panamský průplav', 9.1, -79.7, 4],
+    ['Severní pól', 90, 0, 1], ['Jižní pól', -90, 0, 1], ['Greenwich', 51.478, 0, 4],
+    ['Suezský průplav', 30.6, 32.33, 4], ['Panamský průplav', 9.1, -79.7, 4],
   ],
+  trench: [['Mariánský příkop', 11.35, 142.2, 2]],
+  cape: [['Mys Dobré naděje', -34.357, 18.474, 4], ['Mys Horn', -55.98, -67.27, 3]],
 }
 
 export const KIND = {
   continent: 'světadíl', ocean: 'oceán', sea: 'moře', river: 'řeka', lake: 'jezero', range: 'pohoří a vysočiny',
   plain: 'nížiny a plošiny', desert: 'poušť', peak: 'hora', city: 'město', point: 'zajímavé místo', country: 'stát nebo území',
+  plateau: 'náhorní plošina', basin: 'pánev', island: 'ostrov', peninsula: 'poloostrov', cape: 'mys', strait: 'průliv',
+  trench: 'hlubokomořský příkop', seafloor: 'dno oceánu', waterfall: 'vodopád',
 }
 
-export const places = Object.entries(raw).flatMap(([kind, list]) =>
-  list.map(([name, lat, lon, rank, extra]) => ({ name, lat, lon, rank, kind, dup: extra === 'dup', height: typeof extra === 'number' ? extra : 0, note: typeof extra === 'string' && extra !== 'dup' ? extra : '' })),
-)
+// Kinds that may name one and the same thing, so a name is taken only once among them.
+const FAMILY = { range: 'land', plain: 'land', desert: 'land', plateau: 'land', basin: 'land', ocean: 'sea', sea: 'sea', strait: 'sea', trench: 'floor', seafloor: 'floor' }
+const key = (kind, name) => `${FAMILY[kind] ?? kind}:${name}`
+
+/**
+ * The places above plus those of the other files (`{kind: [[name, lat, lon, rank, extra?]]}`). A name the list
+ * already has is left out. `added` marks places from the other files; `dropped` lists what was left out.
+ */
+export function merge(base, files, capitalNames = [], capitalNotes = {}) {
+  const capital = new Set(capitalNames)
+  const list = Object.entries(base).flatMap(([kind, rows]) => rows.map(([name, lat, lon, rank, extra]) => ({
+    name, lat, lon, rank, kind, dup: extra === 'dup', height: typeof extra === 'number' ? extra : 0,
+    note: typeof extra === 'string' && extra !== 'dup' ? extra : '', ...(kind === 'city' && capital.has(name) && { capital: true, note: capitalNotes[name] ?? '' }),
+  })))
+  const taken = new Set(list.map((p) => key(p.kind, p.name)))
+  const dropped = []
+  for (const file of files)
+    for (const [kind, rows] of Object.entries(file))
+      for (const [name, lat, lon, rank, extra = {}] of rows) {
+        if (taken.has(key(kind, name))) { dropped.push(`${kind}:${name}`); continue }
+        taken.add(key(kind, name))
+        list.push({ ...extra, name, lat, lon, rank, kind, added: true, dup: false, height: extra.height ?? 0, note: extra.note ?? '' })
+      }
+  return { list, dropped }
+}
+
+export const { list: places, dropped } = merge(raw, [settlements.default, land, water], settlements.capitals, settlements.capitalNotes)
+
+// Capitals whose point falls outside their state on the coarse country shapes, or inside a neighbour.
+const STATE_OF = {
+  Nassau: 'Bahamy', Bridgetown: 'Barbados', Kodaň: 'Dánsko', Džibuti: 'Džibutsko', Suva: 'Fidži', Banjul: 'Gambie', Konakry: 'Guinea',
+  Jeruzalém: 'Izrael', Praia: 'Kapverdy', Tarawa: 'Kiribati', Nikósie: 'Kypr', Monrovia: 'Libérie', Majuro: 'Marshallovy ostrovy',
+  Lisabon: 'Portugalsko', Apia: 'Samoa', Kingstown: 'Svatý Vincenc a Grenadiny', Stockholm: 'Švédsko', Funafuti: 'Tuvalu', Vatikán: 'Vatikán',
+}
+/** The state a capital belongs to. */
+export const stateOf = (p, data) => STATE_OF[p.name] ?? data.country(p.lat, p.lon)?.name

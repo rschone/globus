@@ -19,19 +19,22 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/maps.js` | list of maps and `groups`, the themes of the map menu |
 | `src/menu.js` | `mountMenu`: the map button and its popover ([layout](features/layout.md)) |
 | `src/icons.js` | icon and short label of each tab, by tool id |
-| `src/paint.js` | shared canvas drawing: `pathOf`, `water`, `borders`, `kinds`, `towns`, `colorRow` |
+| `src/paint.js` | shared canvas drawing: `pathOf`, `water`, `borders`, `colorRow`; place lists `kinds`, `named`, `town` |
 | `src/layers/water.js`, `src/layers/plates.js`, `src/layers/quakes.js`, `src/layers/biomes.js`, `src/layers/grids.js` | maps with their own module; `grids.js` holds temperature, rain and population |
 | `src/layers/quakes-data.js` | earthquakes named on the map |
 | `src/data.js` | loading and queries: `loadData`, `makeData`, time zone helpers |
 | `src/geo.js` | pure geography: conversions, formatting, coordinate parsing, point in polygon. No DOM |
-| `src/places.js` | named places |
+| `src/places.js` | named places; merges in `src/places/` |
+| `src/places/` | the bulk of the names: settlements, land, water |
+| `src/filter.js` | name categories, detail steps, zoom limits ([labels](features/labels.md)). No DOM |
+| `src/names.js`, `src/popover.js` | the panel of name switches; popover placement shared with the map menu |
 | `src/tools/place.js`, `src/tools/lines.js`, `src/tools/time.js`, `src/tools/records.js` | the four tabs |
 | `src/rose.js` | compass rose on the stage and its checkbox ([layout](features/layout.md)) |
 | `src/combo.js` | search by name and the suggestion list, shared by tabs |
 | `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
 
-`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests, as is `src/areas.js` (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them.
+`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/filter.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests, as is `src/areas.js` (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them.
 
 ## Start-up (`start` in `src/main.js`)
 
@@ -107,7 +110,8 @@ Only currents and plate motion are map overlays. Other map content is painted by
 | `group` | yes | key of `groups`; a map with another value is missing from the menu |
 | `text` | yes | explanation in the legend box (trusted HTML) |
 | `legend()` | yes | HTML string, may be empty |
-| `labels(data)` | yes | list of `{name, lat, lon, kind, rank, live?}` |
+| `labels(data)` | yes | list of `{name, lat, lon, kind, rank, live?}`, every category included |
+| `names` | yes | categories of names that are on by default ([labels](features/labels.md#categories)) |
 | `image` | no | file name in `public/textures/`, drawn under `draw` |
 | `draw(ctx, W, H, data)` | no | paints a world map W by H pixels |
 | `load()` | no | fetches own data; called on every switch and redraw, so it must cache |

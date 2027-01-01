@@ -3,16 +3,19 @@ import { areaOf, areaView, loadAreas } from '../areas.js'
 import { POLAR, TROPIC, antipode, belt, formatLat, formatLon, formatPoint, km, kmFromEquator, parallelKm, parseCoords } from '../geo.js'
 import { clock, fitView, formatOffset, offsetAt, riverPaths } from '../data.js'
 import { Combo, placeIndex, searchPlaces } from '../combo.js'
-import { KIND } from '../places.js'
+import { KIND, stateOf } from '../places.js'
 import { LAT, LON } from './lines.js'
 import records from './records.js'
 import lists, { matchLists } from '../records/index.js'
 import wiki from '../wiki.json' with { type: 'json' }
 
-const ALTITUDE = { continent: 0.9, ocean: 1, country: 0.55, city: 0.3, peak: 0.3, point: 0.4 }
+const ALTITUDE = { continent: 0.9, ocean: 1, country: 0.55, city: 0.3, peak: 0.3, point: 0.4, plateau: 0.45, basin: 0.45, island: 0.3, peninsula: 0.4, cape: 0.3, strait: 0.3, trench: 0.6, seafloor: 0.8, waterfall: 0.2 }
+/** Kinds too large for one point to stand for them. */
+const WIDE = new Set(['continent', 'ocean', 'sea', 'range', 'plain', 'desert', 'river', 'lake', 'country', 'plateau', 'basin', 'island', 'peninsula', 'strait', 'trench', 'seafloor'])
+const HEIGHT = { peak: 'Nadmořská výška', city: 'Nadmořská výška', lake: 'Nadmořská výška', waterfall: 'Výška vodopádu' }
 const RIVER = '#d6006e'
 /** Kinds shown as a filled shape, when there is one. */
-const AREAS = new Set(['continent', 'ocean', 'sea', 'lake', 'range', 'plain', 'desert', 'country'])
+const AREAS = new Set(['continent', 'ocean', 'sea', 'lake', 'range', 'plain', 'desert', 'country', 'plateau', 'basin', 'island', 'peninsula', 'strait', 'trench', 'seafloor'])
 const marker = (p, altitude) => dot(p.lat, p.lon, '#ffb800', 0.0006 + 0.014 * altitude)
 
 export default {
@@ -178,15 +181,20 @@ export default {
     const { lat, lon } = p
     const rows = []
     const add = (a, b) => b && rows.push(`<dt>${a}</dt><dd>${b}</dd>`)
-    const area = ['continent', 'ocean', 'sea', 'range', 'plain', 'desert', 'river', 'lake', 'country'].includes(p.kind)
+    const area = WIDE.has(p.kind)
     const country = data.country(lat, lon)?.name
     const elev = data.elevation(lat, lon)
-    if (!['continent', 'ocean', 'country'].includes(p.kind)) add(area ? 'Stát v označeném bodě' : 'Stát', country ?? (area ? '' : 'žádný, jsi na moři'))
-    if (p.height) add('Nadmořská výška', `${p.height.toLocaleString('cs')} m`)
-    else if (!area) {
+    // A city or a cape by the sea can fall just off the coarse coast; it is not "at sea" for that.
+    const ashore = ['city', 'cape', 'waterfall', 'peak', 'island'].includes(p.kind)
+    if (p.capital) add('Hlavní město státu', stateOf(p, data))
+    else if (!['continent', 'ocean', 'country'].includes(p.kind)) add(area ? 'Stát v označeném bodě' : 'Stát', country ?? (area || ashore ? '' : 'žádný, jsi na moři'))
+    if (p.height) add(HEIGHT[p.kind] ?? 'Nejvyšší bod', `${p.height.toLocaleString('cs')} m`)
+    if (p.depth) add(p.kind === 'lake' ? 'Největší hloubka' : 'Hloubka', `${p.depth.toLocaleString('cs')} m`)
+    if (p.pop) add('Obyvatel', `asi ${p.pop.toLocaleString('cs')}`)
+    if (!p.height && !p.depth && !area) {
       const r = Math.round(elev / 10) * 10
       if (country || elev >= 0) add('Nadmořská výška', `asi ${r.toLocaleString('cs')} m`)
-      else add('Hloubka moře', `asi ${(-r).toLocaleString('cs')} m`)
+      else if (!ashore) add('Hloubka moře', `asi ${(-r).toLocaleString('cs')} m`)
     }
     if (!pole && !['continent', 'ocean', 'country'].includes(p.kind)) {
       const { tz } = data.zone(lat, lon)
@@ -197,9 +205,11 @@ export default {
     if (!['continent', 'ocean'].includes(p.kind)) add('Polokoule', hemi.join(' a '))
     const anti = antipode(lat, lon)
     const title = wiki[`${p.kind}:${p.name}`]
+    // A few places of places.js have a note that stands for the kind; any other note gets its own paragraph.
+    const short = p.note && !p.added && p.kind !== 'city' ? p.note : ''
     this.open = this.card.querySelector('.ways')?.open ?? this.open
     this.card.hidden = false
-    this.card.innerHTML = `<div class="title"><h3>${p.name ?? formatPoint(p)}${p.kind ? ` <small>${p.note || KIND[p.kind]}</small>` : ''}</h3>${title
+    this.card.innerHTML = `<div class="title"><h3>${p.name ?? formatPoint(p)}${p.kind ? ` <small>${short || (p.capital ? 'hlavní město' : KIND[p.kind])}</small>` : ''}</h3>${title
       ? `<a href="https://cs.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}" target="_blank" rel="noopener" aria-label="wiki: ${title} na Wikipedii">wiki</a>` : ''}</div>
       ${AREAS.has(p.kind) ? '<p>Souřadnice patří místu se žlutou tečkou.</p>' : ''}
       <p class="coord" style="--c:${LAT}"><b>${formatLat(lat)}</b> ${Math.abs(lat) < 0.01 ? 'Leží přímo na rovníku.' : `${km(kmFromEquator(lat))} na ${lat > 0 ? 'sever' : 'jih'} od rovníku`}</p>
@@ -207,5 +217,6 @@ export default {
       <dl>${rows.join('')}<dt>Na opačné straně Země</dt><dd>${data.country(anti.lat, anti.lon)?.name ?? 'moře'}</dd></dl>
       ${pole || ['continent', 'ocean'].includes(p.kind) ? '' : this.ways(lat)}
       <div class="chips"><button type="button" data-go="antipode">Přeletět na opačnou stranu</button></div>`
+    if (p.note && !short) this.card.querySelector('.title').after(Object.assign(document.createElement('p'), { textContent: p.note }))
   },
 }

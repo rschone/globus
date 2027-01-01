@@ -44,6 +44,20 @@ for page in $(seq 1 9); do
 done
 get worldpop.tif https://data.worldpop.org/GIS/Population/Global_2000_2020/2020/0_Mosaicked/ppp_2020_1km_Aggregated.tif
 
+# Rivers that Natural Earth lacks or has only in part, from OpenStreetMap (ODbL) through the Overpass API, chosen by Wikidata id:
+# Jizera, Berounka, Lužnice, Otava, Bečva, Opava, Jihlava, Orlice, Mže, Radbuza, Paraguay, Vardar, Ipeľ, Rába, Murrumbidgee,
+# Dráva, Tisa, Snake, Němen, Pripjať, Marica.
+mkdir -p raw/osm-rivers
+osm() {
+  [ -s "raw/osm-rivers/$1.json" ] || {
+    echo "osm-rivers/$1"
+    curl -fsSL --retry 5 --retry-delay 30 -A globus-fetch -o "raw/osm-rivers/$1.part" https://overpass.kumi.systems/api/interpreter \
+      --data-urlencode "data=[out:json][timeout:90];($2);out geom;" && mv "raw/osm-rivers/$1.part" "raw/osm-rivers/$1.json"
+  }
+}
+osm rivers 'relation["type"="waterway"]["wikidata"~"^(Q827033|Q854608|Q748872|Q1598984|Q475597|Q704800|Q577026|Q45653|Q1507602|Q179396|Q1503349|Q182138|Q189596|Q279943)$"];relation["type"="waterway"]["name"="Jizera"](49.9,14.5,51,15.5);'
+for id in Q171009 Q134350 Q272074 Q5622 Q157042 Q204347; do osm "$id" "relation[\"type\"=\"waterway\"][\"wikidata\"=\"$id\"];"; done
+
 [ -x raw/venv/bin/python ] || python3 -m venv raw/venv
 raw/venv/bin/python -c 'import numpy, PIL' 2>/dev/null || raw/venv/bin/pip install -q -r scripts/requirements.txt
 echo "raw/ is ready"

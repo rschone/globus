@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import { areaOf, outline, triangulate } from '../src/areas.js'
 import { bbox, contains, normLon } from '../src/geo.js'
 import { places } from '../src/places.js'
+import { shapes as landShapes } from '../src/places/land.js'
+import { shapes as waterShapes } from '../src/places/water.js'
 
 const load = (name) => JSON.parse(fs.readFileSync(new URL(`../public/data/${name}.json`, import.meta.url), 'utf8'))
 const data = { countries: load('countries'), lakes: load('lakes'), areas: load('areas') }
@@ -15,7 +17,7 @@ const WITHOUT = [
   ...['Krkonoše', 'Tatry', 'Jeseníky', 'Beskydy', 'Orlické hory', 'Českomoravská vrchovina', 'Jizerské hory', 'Český les', 'Bílé Karpaty', 'Brdy'].map((n) => `range:${n}`),
   ...['Východoevropská rovina', 'Severoněmecká nížina', 'Pádská nížina', 'Polabí', 'Hornomoravský úval', 'Dolnomoravský úval', 'Třeboňská pánev'].map((n) => `plain:${n}`),
 ]
-const areas = places.filter((p) => KINDS.includes(p.kind))
+const areas = places.filter((p) => KINDS.includes(p.kind) && !p.added)
 const find = (kind, name) => areaOf(places.find((p) => p.kind === kind && p.name === name), data)
 const inside = (area, lat, lon) => area.polys.some((p) => contains({ polys: [p], box: bbox([p]) }, lat, lon))
 
@@ -34,6 +36,23 @@ test('every area place has a shape or is a known exception, and its point lies i
     if (!area !== excepted) wrong.push(`${p.kind}:${p.name} ${area ? 'has a shape but is excepted' : 'has no shape'}`)
     else if (area && distance(area, p.lat, p.lon) > 1.5) wrong.push(`${p.kind}:${p.name} is ${distance(area, p.lat, p.lon).toFixed(1)} degrees off`)
   }
+  assert.deepEqual(wrong, [])
+})
+
+// Their Natural Earth polygons are only a sliver of what they are named after.
+const SLIVERS = ['sea:Moře Scotia', 'strait:Drakeův průliv', 'strait:Luzonský průliv']
+
+test('every shape named in the other place files is there, with its point in or by it', () => {
+  const wrong = []
+  for (const table of [landShapes, waterShapes])
+    for (const [kind, names] of Object.entries(table))
+      for (const name of Object.keys(names)) {
+        const p = places.find((x) => x.kind === kind && x.name === name)
+        if (!p || SLIVERS.includes(`${kind}:${name}`)) continue
+        const area = areaOf(p, data)
+        if (!area) wrong.push(`${kind}:${name} has no shape`)
+        else if (distance(area, p.lat, p.lon) > 2) wrong.push(`${kind}:${name} is ${distance(area, p.lat, p.lon).toFixed(1)} degrees off`)
+      }
   assert.deepEqual(wrong, [])
 })
 
@@ -69,7 +88,7 @@ test('boxes cross the 180th meridian the short way and reach the pole', () => {
 
 test('the triangles cover each area exactly, counterclockwise and in small pieces', () => {
   const ring = (r) => r.reduce((s, [x, y], i) => s + x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y, 0) / 2
-  for (const p of [...areas.filter((a) => !a.dup), { kind: 'country', name: 'Rusko' }, { kind: 'country', name: 'Jihoafrická republika', lat: -30, lon: 25 }]) {
+  for (const p of [...areas.filter((a) => !a.dup), ...places.filter((a) => a.added && data.areas[`${a.kind}:${a.name}`]), { kind: 'country', name: 'Rusko' }, { kind: 'country', name: 'Jihoafrická republika', lat: -30, lon: 25 }]) {
     const area = areaOf(p.lat === undefined ? { ...p, lat: 60, lon: 90 } : p, data)
     if (!area) continue
     const want = area.polys.reduce((s, [outer, ...holes]) => s + Math.abs(ring(outer)) - holes.reduce((h, r) => h + Math.abs(ring(r)), 0), 0)

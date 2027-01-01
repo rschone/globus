@@ -1,4 +1,4 @@
-import { borders, colorRow, pathOf, towns } from '../paint.js'
+import { borders, colorRow, named, pathOf, town } from '../paint.js'
 import { loadPlates } from './plates.js'
 import { VOLCANOES } from './plates-data.js'
 import { GREAT } from './quakes-data.js'
@@ -71,10 +71,11 @@ export default {
       }
     }
   },
+  names: ['cities'],
   labels: () => [
     ...(show.quakes ? GREAT.map(([name, year, lat, lon, mag, rank]) => ({ name: `${name} ${year}: ${mag.toLocaleString('cs', { minimumFractionDigits: 1 })}`, lat, lon, rank, kind: 'quake', above: true })) : []),
     ...(show.volcanoes ? VOLCANOES.filter(recent).map((v) => ({ ...v, rank: v.rank + 1 })) : []),
-    ...towns(),
+    ...named({ city: town }),
   ],
   text: 'Silná zemětřesení (od síly 6,5) z let 1976–2025 a největší (od síly 8,3) už od roku 1900. Čím větší kruh, tím silnější. Čáry jsou <b>hranice litosférických desek</b>: skoro všechno se děje na nich.',
   legend: () => `<p class="key-title">Barva kruhu: jak hluboko zemětřesení vzniklo</p>${colorRow(DEPTH.map(([, c, t]) => [c, t]))}<div class="plates-checks">

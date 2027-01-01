@@ -90,15 +90,16 @@ export default {
     const named = NAMED[this.axis].find(([x]) => x === v)
     const title = isLat ? formatLat(v) : formatLon(v)
     const c = globe.center
+    // The name of a line may stand anywhere along it; the labels pick the place that hides the least.
     if (isLat) {
       const anchor = c.lon
       globe.setOverlay('tool', [...line(parallel(v), LAT, 5), ...(v ? line(parallel(0), LAT, 2, { dashed: true, casing: false }) : [])])
-      labels.pin('tool', [{ name: named?.[1] ?? title, lat: v, lon: anchor, color: LAT }, ...(Math.abs(v) > 8 ? [{ name: 'rovník', lat: 0, lon: anchor, kind: 'quiet' }] : [])])
+      labels.pin('tool', [{ name: named?.[1] ?? title, lat: v, lon: anchor, color: LAT, slide: parallel(v, -180, 179.5) }, ...(Math.abs(v) > 8 ? [{ name: 'rovník', lat: 0, lon: anchor, kind: 'quiet', slide: parallel(0, -180, 179.5) }] : [])])
       if (fly) globe.flyTo(v * 0.75, c.lon)
     } else {
       const at = Math.max(-60, Math.min(60, c.lat + 12))
       globe.setOverlay('tool', [...line(meridian(v), LON, 5), ...(v ? line(meridian(0), LON, 2, { dashed: true, casing: false }) : [])])
-      labels.pin('tool', [{ name: named?.[1] ?? title, lat: at, lon: v, color: LON }, ...(Math.abs(v) > 12 ? [{ name: 'nultý poledník', lat: at - 14, lon: 0, kind: 'quiet' }] : [])])
+      labels.pin('tool', [{ name: named?.[1] ?? title, lat: at, lon: v, color: LON, slide: meridian(v, -80, 80) }, ...(Math.abs(v) > 12 ? [{ name: 'nultý poledník', lat: at - 14, lon: 0, kind: 'quiet' }] : [])])
       if (fly) globe.flyTo(20, v)
     }
     const atPole = isLat && Math.abs(v) === 90

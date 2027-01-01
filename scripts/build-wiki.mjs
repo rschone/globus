@@ -7,8 +7,11 @@ import { places } from '../src/places.js'
 const HINT = {
   river: ['řeka'], lake: ['jezero'], city: ['město'], peak: ['hora', 'sopka'], desert: ['poušť'], range: ['pohoří'], plain: ['nížina'],
   sea: ['moře', 'záliv'], ocean: [], continent: ['kontinent', 'světadíl'], point: [], country: ['stát'],
+  plateau: ['náhorní plošina'], basin: ['pánev'], island: ['ostrov'], peninsula: ['poloostrov'], cape: ['mys'], strait: ['průliv'],
+  trench: ['příkop'], seafloor: ['hřbet', 'pánev'], waterfall: ['vodopád'],
 }
-const KM = { river: 2500, range: 1500, plain: 1500, desert: 900, sea: 1500, ocean: 6000, continent: 4000, country: 2500, lake: 400, city: 60, peak: 30, point: 150 }
+const KM = { river: 2500, range: 1500, plain: 1500, desert: 900, sea: 1500, ocean: 6000, continent: 4000, country: 2500, lake: 400, city: 60, peak: 30, point: 150,
+  plateau: 1000, basin: 1000, island: 600, peninsula: 800, cape: 100, strait: 400, trench: 1500, seafloor: 3000, waterfall: 60 }
 const FIXED = JSON.parse(fs.readFileSync(new URL('wiki-fixed.json', import.meta.url)))
 
 const countries = JSON.parse(fs.readFileSync(new URL('../public/data/countries.json', import.meta.url))).map((c) => ({ ...c, kind: 'country' }))
@@ -18,15 +21,19 @@ const key = (p) => `${p.kind}:${p.name}`
 const list = all.filter((p) => !known[key(p)] && FIXED[key(p)]?.length !== 0)
 const candidates = (p) => (FIXED[key(p)] ?? [...HINT[p.kind].map((h) => `${p.name} (${h})`), p.name])
 
-const pages = new Map()
-const titles = [...new Set(list.flatMap(candidates))]
+// Answers are kept between runs, so a run the rate limit stopped goes on where it was. Delete the file to ask again.
+const CACHE = new URL('../raw/wiki-pages.json', import.meta.url)
+const pages = new Map(fs.existsSync(CACHE) ? JSON.parse(fs.readFileSync(CACHE)) : [])
+const titles = [...new Set(list.flatMap(candidates))].filter((t) => !pages.has(t))
+const sleep = (s) => new Promise((ok) => setTimeout(ok, s * 1000))
 for (let i = 0; i < titles.length; i += 50) {
   const q = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', redirects: '1', prop: 'coordinates|pageprops', colimit: 'max', titles: titles.slice(i, i + 50).join('|') })
   let r
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await new Promise((ok) => setTimeout(ok, 2000 + attempt * 6000))
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await sleep(6)
     r = await fetch(`https://cs.wikipedia.org/w/api.php?${q}`, { headers: { 'User-Agent': 'globe-wiki-link-check/1.0' } })
     if (r.status !== 429) break
+    await sleep(Math.max(Number(r.headers.get('retry-after')) || 0, 30))
   }
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
   const { query } = await r.json()
@@ -36,8 +43,10 @@ for (let i = 0; i < titles.length; i += 50) {
   for (const t of titles.slice(i, i + 50)) {
     let x = norm.get(t) ?? t
     x = redir.get(x) ?? x
-    pages.set(t, by.get(x))
+    pages.set(t, by.get(x) ?? null)
   }
+  fs.writeFileSync(CACHE, JSON.stringify([...pages]))
+  console.error(`${Math.min(i + 50, titles.length)} / ${titles.length}`)
 }
 
 const rad = Math.PI / 180

@@ -10,7 +10,8 @@ const json = (n) => JSON.parse(file(`${n}.json`))
 const elevation = new Int16Array(new Uint8Array(file('elevation.bin')).buffer)
 const data = makeData({ countries: json('countries'), lakes: json('lakes'), rivers: json('rivers'), timezones: json('timezones'), elevation })
 const lakes = data.lakes.map((l) => ({ ...l, box: bbox(l.polys) }))
-const list = (kind) => places.filter((p) => p.kind === kind)
+// Places of src/places/ are left out: many of them have no shape or line in the map data.
+const list = (kind) => places.filter((p) => p.kind === kind && !p.added)
 
 test('finds countries', () => {
   for (const [lat, lon, name] of [[50.08, 14.42, 'Česko'], [-25, 134, 'Austrálie'], [46.5, 2.5, 'Francie'], [61, 9, 'Norsko'], [-80, 0, 'Antarktida'], [66, -172, 'Rusko']])
@@ -68,4 +69,14 @@ test('Crimea is part of Ukraine, in the coarse shapes and the detailed ones', ()
   for (const set of [data, detail])
     for (const [name, points] of Object.entries(cases))
       for (const [lat, lon] of points) assert.equal(set.country(lat, lon)?.name, name, `${lat}, ${lon}`)
+})
+
+/** Lakes with no shape in Natural Earth: the globe marks them with a dot instead of filling them. */
+const DOTS = ['Maracaibo', 'Neziderské jezero', 'Lipno', 'Orlík', 'Slapy', 'Nové Mlýny', 'Švihov', 'Vranovská přehrada', 'Nechranice', 'Rozkoš', 'Slezská Harta', 'Rožmberk', 'Máchovo jezero']
+
+test('an added lake has a shape to fill, or is known to be marked by a dot', () => {
+  const detail = json('detail/lakes').map((l) => ({ ...l, box: bbox(l.polys) }))
+  const filled = (p) => [...lakes, ...detail].some((l) => contains(l, p.lat, p.lon))
+  const added = places.filter((p) => p.kind === 'lake' && p.added)
+  assert.deepEqual(added.filter((p) => !filled(p)).map((p) => p.name).sort(), [...DOTS].sort())
 })

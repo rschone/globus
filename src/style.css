@@ -102,21 +102,51 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--c); height: 28px
 .error { color: var(--error); font-weight: 600; }
 
 #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.names { display: inline-flex; align-items: center; gap: 10px; }
+#names-open { width: 2rem; height: 2rem; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--tint); }
+#names-open::after { content: ''; width: .5rem; height: .5rem; margin-top: -.25rem; border: solid var(--ink); border-width: 0 3px 3px 0; rotate: 45deg; }
+#names-open:hover { background: #d5e2eb; }
+#names-panel { position: fixed; z-index: 10; inset: auto; margin: 0; border: 0; padding: 14px 16px; width: min(19rem, calc(100vw - 20px)); max-height: calc(100dvh - 20px); overflow: auto; border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 10px 44px #14263d5c; }
+/* Two rules: a browser without popovers would drop a rule that mentions :popover-open. */
+#names-panel:popover-open { display: grid; gap: 12px; }
+#names-panel:not([popover]) { display: grid; gap: 12px; }
+#names-panel .kinds { display: grid; }
+#names-panel .check { min-height: 2.5rem; }
+.capital-key { font-size: .88rem; color: var(--muted); }
+.capital-key > * { color: var(--ink); }
+.segments.amount { grid-template-columns: repeat(3, 1fr); --c: var(--ink); }
+#names-panel .reset { min-height: 2.5rem; border: 0; border-radius: 8px; background: var(--tint); font-weight: 600; }
+
 .label { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: .824rem; line-height: 1.15; font-weight: 620; --halo: #ffffffd9;
   text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 1px 3px var(--halo), 0 -1px 3px var(--halo), 1px 0 3px var(--halo), -1px 0 3px var(--halo); }
 .k-ocean, .k-sea, .k-river, .k-lake { color: #0b3f73; font-style: italic; }
 .k-ocean { font-size: 1rem; font-weight: 700; }
-.k-range { color: #54240f; }
-.k-plain { color: #1f4d1c; }
+.k-strait, .k-trench, .k-seafloor, .k-waterfall { color: #0b3f73; font-style: italic; }
+.k-trench, .k-seafloor { letter-spacing: .06em; }
+.k-range, .k-plateau, .k-peak { color: #54240f; }
+.k-plain, .k-basin { color: #1f4d1c; }
 .k-desert { color: #6d4300; }
+.k-island, .k-peninsula, .k-cape { color: #5b1670; }
+.k-peninsula { font-variant-caps: small-caps; font-size: .92rem; }
+.k-cape::before { content: '▸ '; }
+.k-waterfall::before { content: '≋ '; font-style: normal; }
 .k-continent { font-size: 1.059rem; font-weight: 800; }
 .k-peak::before { content: '▲ '; font-size: .588rem; }
 .k-city::before { content: '● '; font-size: .529rem; vertical-align: 1px; }
+.k-city.capital { font-weight: 800; }
+.k-city.capital::before { content: '■ '; font-size: .65rem; }
+.k-city.west::before { content: none; }
+.k-city.west::after { content: ' ●'; font-size: .529rem; vertical-align: 1px; }
+.k-city.capital.west::after { content: ' ■'; font-size: .65rem; }
 .k-zone { font-size: 1.235rem; font-weight: 800; }
 .k-belt { font-size: 1rem; font-weight: 750; }
 .k-pole, .k-quiet { font-size: .824rem; color: var(--muted); font-weight: 650; }
 .k-pin { background: var(--c, var(--ink)); color: #fff; text-shadow: none; padding: 4px 9px; border-radius: 7px; font-weight: 700; font-size: .882rem; }
 .dark .label:not(.k-pin, .k-pole) { color: #fff; --halo: #000c; }
+.dark .label:is(.k-ocean, .k-sea, .k-river, .k-lake, .k-strait, .k-trench, .k-seafloor, .k-waterfall) { color: #b8e2ff; }
+.dark .label:is(.k-range, .k-plateau, .k-peak, .k-desert) { color: #ffdfba; }
+.dark .label:is(.k-plain, .k-basin) { color: #cdeec2; }
+.dark .label:is(.k-island, .k-peninsula, .k-cape) { color: #f0cdfc; }
 
 #status { position: absolute; top: calc(18px + 2.5rem + 10px); left: 50%; translate: -50%; width: max-content; max-width: max(12rem, 100% - 16rem); background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 9px; font-weight: 600; }
 #mapbar { position: absolute; top: 18px; left: 18px; }

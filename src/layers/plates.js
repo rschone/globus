@@ -1,7 +1,7 @@
 import './plates.css'
 import { arrowHead, line } from '../globe.js'
 import { destination } from '../geo.js'
-import { borders, pathOf, towns } from '../paint.js'
+import { borders, named, pathOf, town } from '../paint.js'
 import { FEATURES, MAIN, VOLCANOES, motion, plateColor } from './plates-data.js'
 
 const INK = '#14263d'
@@ -133,12 +133,13 @@ export default {
     strokeLines(ctx, W, H, of('collide'), W / 750, COLLIDE)
     teeth(ctx, W, H, of('collide').filter((b) => b.teeth))
   },
+  names: ['cities'],
   labels: () => [
     // Plate names matter most here: they show from afar and take their room before anything else.
     ...Object.values(MAIN).map(({ name, label: [lat, lon], spots, rank }) => ({ name: /á$/.test(name) ? `${name} deska` : `deska ${name}`, lat, lon, spots, rank: 1, priority: 10 - rank, kind: 'plate' })),
     ...FEATURES,
     ...VOLCANOES,
-    ...towns(),
+    ...named({ city: town }),
     ...arrows().map(({ lat, lon, speed }) => ({ name: cm(speed), lat, lon, rank: 1, kind: 'speed' })),
   ],
   text: 'Obal Země je rozlámaný na litosférické desky. Pohybují se o pár centimetrů za rok, na okrajích bývají zemětřesení a sopky. <b>Česko leží na Euroasijské desce, daleko od okraje.</b>',

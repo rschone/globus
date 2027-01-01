@@ -1,4 +1,4 @@
-import { borders, colorRow, kinds, pathOf, towns, water } from '../paint.js'
+import { borders, colorRow, named, pathOf, town, water } from '../paint.js'
 
 export const BIOMES = {
   rainforest: ['#1f7a4d', 'tropické deštné a vlhké lesy'], monsoon: ['#6fae4e', 'suché tropické lesy'], savanna: ['#d9c35a', 'savana'], wetland: ['#4fb3bf', 'mokřady'],
@@ -40,7 +40,8 @@ export default {
     water(ctx, W, H, data, '#6fa9cc', { maxRank: 2, scale: 0.6 })
     borders(ctx, W, H, data, '#14263d59', 1.5)
   },
-  labels: () => [...kinds('desert', 'plain', 'range', 'ocean'), ...towns()],
+  names: ['cities', 'relief', 'seas'],
+  labels: () => named({ city: town }),
   text: 'Jaká příroda by tu rostla sama od sebe, bez zásahu lidí. Dnes je na mnoha místech pole nebo město: i v Česku by jinak byly skoro všude lesy.',
   legend: () => {
     const rows = [...Object.values(BIOMES), [EMPTY, 'bez údajů']]

@@ -43,7 +43,7 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | zoom, dragging, flying, sharpness | [globe and zoom](features/globe-and-zoom.md) | `src/globe.js`, `src/detail.js` |
 | highlighting a whole area, its shape | [areas](features/areas.md) | `src/areas.js`, `src/globe.js`, `scripts/build-areas.mjs` |
 | lines, dots, arrows on the globe | [architecture](architecture.md) | `src/globe.js` |
-| which names show and when | [labels](features/labels.md) | `src/labels.js`, `src/places.js` |
+| which names show and when | [labels](features/labels.md) | `src/labels.js`, `src/filter.js`, `src/names.js`, `src/places.js`, `src/places/` |
 | compass rose | [layout](features/layout.md) | `src/rose.js` |
 | meridians, parallels | [meridians and parallels](features/meridians-and-parallels.md) | `src/tools/lines.js` |
 | search, coordinate input, place card | [find a place](features/find-place.md) | `src/tools/place.js`, `src/combo.js`, `src/geo.js` |

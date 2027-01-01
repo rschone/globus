@@ -24,6 +24,16 @@ test('every searchable river has a line passing its listed point', () => {
   assert.deepEqual(Object.keys(courses).filter((n) => !rivers.some((p) => p.name === n)), [])
 })
 
+test('every named river is drawn at the zoom of its name', () => {
+  for (const file of ['rivers', 'detail/rivers']) {
+    const lines = JSON.parse(fs.readFileSync(new URL(`../public/data/${file}.json`, import.meta.url)))
+    // src/paint.js draws rank 5 on every map that names rivers; rank 6 joins close up, where rank 6 names show.
+    const drawn = rivers.filter((p) => courses[p.name] && !lines.some((r) => r.rank <= (p.rank >= 6 ? 6 : 5) &&
+      r.lines.some((l) => l.some((q) => km(p, q) <= 60))))
+    assert.deepEqual(drawn.map((p) => p.name), [], file)
+  }
+})
+
 const home = 3.5
 const frame = { height: 700, cx: 450, cy: 350, boxes: [[40, 40, 600, 660]], home, fov: 38, minAltitude: 0.05 / (home - 1) }
 

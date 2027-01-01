@@ -1,5 +1,5 @@
 import { arrowHead, line } from '../globe.js'
-import { borders, colorRow, kinds, pathOf, towns, water } from '../paint.js'
+import { borders, colorRow, named, pathOf, town, water } from '../paint.js'
 import { currents, smooth } from './currents.js'
 import './water.css'
 
@@ -87,7 +87,8 @@ const map = {
     borders(ctx, W, H, data, '#8c7b4a66', 1.5)
     water(ctx, W, H, data, INLAND, { maxRank: 12, scale: 0.75 })
   },
-  labels: () => [...(shown ? routes.filter((c) => c !== view?.chosen).map((c) => label(c)) : []), ...kinds('ocean', 'sea', 'river', 'lake'), ...towns()],
+  names: ['cities', 'rivers', 'seas'],
+  labels: () => [...(shown ? routes.filter((c) => c !== view?.chosen).map((c) => label(c)) : []), ...named({ city: town })],
   text: 'Mořské proudy jsou obrovské „řeky“ v oceánu. Rozvážejí teplo po Zemi, ovlivňují počasí a srážky, pomáhají lodím a přinášejí živiny rybám.',
   legend: () => colorRow([
     ['linear-gradient(90deg,#cfeaf5,#7ab8db,#2c6fa3)', 'moře: čím tmavší, tím hlubší'],

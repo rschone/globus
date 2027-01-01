@@ -1,6 +1,6 @@
 import './grids.css'
 import { compact } from '../device.js'
-import { borders, colorRow, kinds, pathOf, water } from '../paint.js'
+import { borders, colorRow, named, pathOf, water } from '../paint.js'
 
 const SEA = '#dbe9f2'
 const EMPTY = '#e3e3e0'
@@ -59,7 +59,12 @@ async function loadCities() {
   if (!r.ok) throw new Error(`cities.json: ${r.status}`)
   cities = await r.json()
 }
-const cityValues = (text) => kinds('city').map((p) => ({ ...p, name: `${p.name} ${(cities[p.name] && text(cities[p.name])) ?? ''}`.trim() }))
+/** Cities carry their value; one without a value is left out, as it has nothing to say on this map. */
+const cityValues = (text) => named().flatMap((p) => {
+  if (p.kind !== 'city') return [p]
+  const value = cities[p.name] && text(cities[p.name])
+  return value ? [{ ...p, name: `${p.name} ${value}` }] : []
+})
 const degrees = (v) => v === null ? null : `${v < 0 ? '−' : ''}${Math.abs(v)} °C`
 const columns = (scale, empty) => {
   const rows = empty ? [...scale, [EMPTY, empty]] : scale
@@ -84,6 +89,7 @@ export const temperature = {
     }
   },
   draw: (ctx, W, H, data) => paint(ctx, W, H, data, month),
+  names: ['cities'],
   labels: () => cityValues(([january, july]) => degrees(month === 'january' ? january : july)),
   text: 'Průměrná teplota vzduchu za celý měsíc, ve dne i v noci. Přepni měsíc a sleduj, jak se teplo stěhuje mezi polokoulemi. Jsou to průměry z let 1961–1990, dnes je tepleji.',
   legend: () => columns(TEMPERATURE, 'bez údajů'),
@@ -113,6 +119,7 @@ export const rain = {
   id: 'rain', name: 'Srážky', group: 'climate', swatch: 'linear-gradient(135deg,#f2d7a0 30%,#86c98e 30% 60%,#1d4f91 60%)',
   load: () => Promise.all([picture('rain', RAIN), loadCities()]),
   draw: (ctx, W, H, data) => paint(ctx, W, H, data, 'rain'),
+  names: ['cities'],
   labels: () => cityValues(([, , mm]) => mm === null ? null : `${mm.toLocaleString('cs')} mm`),
   text: 'Kolik deště a roztátého sněhu spadne za celý rok. 500 mm znamená, že by voda stála půl metru vysoko, kdyby se nevsákla, neodtekla ani nevypařila. Jsou to průměry z let 1961–1990.',
   legend: () => columns(RAIN, 'bez údajů'),
@@ -122,7 +129,8 @@ export const people = {
   id: 'people', name: 'Hustota zalidnění', group: 'people', swatch: 'radial-gradient(circle at 60% 45%,#5f1237 18%,#e76f3c 20% 42%,#fbdc9a 44%)',
   load: () => picture('people', PEOPLE),
   draw: (ctx, W, H, data) => paint(ctx, W, H, data, 'people'),
-  labels: () => kinds('city'),
+  names: ['cities'],
+  labels: () => named(),
   text: 'Kolik lidí žije průměrně na jednom čtverečním kilometru. Nejvíc jich je v nížinách, u řek a na pobřeží, nejméně v pouštích, v horách a v mrazu. Odhad pro rok 2020.',
   legend: () => `<p class="key-title">Lidí na 1 km²</p>${columns(PEOPLE)}`,
 }

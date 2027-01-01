@@ -4,7 +4,7 @@
 
 ## What the user can do
 
-Pick one map from the menu that the map button in the side panel opens, sorted by theme. The legend box in the corner of the globe shows its name, a short explanation, a colour key and, on some maps, extra controls. The names on the globe change with the map. Names and grid have their own checkboxes and stay across maps.
+Pick one map from the menu that the map button in the side panel opens, sorted by theme. The legend box in the corner of the globe shows its name, a short explanation, a colour key and, on some maps, extra controls. The names on the globe change with the map, and each map has its own default categories of names ([labels](labels.md)). Names and grid have their own checkboxes and stay across maps.
 
 ## How switching works
 

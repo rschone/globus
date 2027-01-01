@@ -12,8 +12,8 @@
 
 ## Search
 
-- `placeIndex` indexes places (without `dup` entries) and countries.
-- `searchPlaces` ranks: exact, prefix, word prefix, substring. Ties sort by Czech collation.
+- `placeIndex` indexes places (without `dup` entries) and countries. Places sharing a name get their state in the suggestion.
+- `searchPlaces` ranks: exact, prefix, word prefix, substring. Ties sort by rank, then Czech collation.
 - `Combo` is the text input with the suggestion list and its keyboard control.
 - `rankings` adds matching record lists through `matchLists`.
 - `submit` order: empty input error; coordinates; else the highlighted suggestion, best place, best list.
@@ -57,12 +57,18 @@ A place of kind `river` shows its whole course as a highlighted line in the `too
 
 ## Areas
 
-Kinds `continent`, `ocean`, `sea`, `lake`, `range`, `plain`, `desert` and `country` are filled over their whole shape ([areas](areas.md)), with the dot and name at the listed point and no parallel, meridian or arcs. A search flies so that the area fits; a very large one gets the whole globe.
+Kinds `continent`, `ocean`, `sea`, `lake`, `range`, `plain`, `desert` `plateau`, `basin`, `island`, `peninsula`, `strait`, `trench`, `seafloor` and `country` are filled over their whole shape ([areas](areas.md)) when they have one, with the dot and name at the listed point and no parallel, meridian or arcs. A search flies so that the area fits; a very large one gets the whole globe.
 
 - `areas.json` is fetched on first use; a country needs none. Without a shape, or when the download fails, the place is marked like a point.
 - The card says that the coordinates belong to the dot, and that the fill is approximate when `area.approx` is set.
 - A globe click keeps the point marking and the view, and also fills the country under it; at sea nothing is filled.
 - `token` drops a river or area that finishes loading after a newer choice or after the tab was left.
+
+## The card of a named place
+
+- A capital says of which state it is the capital (`stateOf` in `src/places.js`, with a table for points that miss their state on the coarse shapes).
+- Height, highest point, depth, height of a waterfall and population show when the place carries them.
+- A note of a place shows as a paragraph, set with `textContent`. A few places of `src/places.js` show theirs in the title instead of the kind.
 
 ## Wikipedia links
 
@@ -81,4 +87,4 @@ Kinds `continent`, `ocean`, `sea`, `lake`, `range`, `plain`, `desert` and `count
 
 ## Extending
 
-New card rows go into `describe`. New notations go into `parseCoords` with a test case. New kinds need `KIND` in `src/places.js`, `ALTITUDE` in the tool and `HINT` and `KM` in `scripts/build-wiki.mjs`.
+New card rows go into `describe`. New notations go into `parseCoords` with a test case. New kinds need `KIND` in `src/places.js`, `ALTITUDE` and `WIDE` in the tool, a category in `src/filter.js` and `HINT` and `KM` in `scripts/build-wiki.mjs`.

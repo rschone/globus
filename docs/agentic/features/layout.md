@@ -10,6 +10,10 @@ A side panel (heading, text size, map button, checkboxes, tabs) and the globe st
 
 Equal columns in one row, an icon above a short label, both from `src/icons.js`. The full name is the `title` and `aria-label`, so the short label has to be part of it.
 
+## Name switches
+
+The button next to "Názvy" opens a popover placed like the map menu (`src/popover.js`, `src/names.js`, [labels](labels.md)). It closes on a tap outside or Escape.
+
 ## Text size
 
 Three buttons set `--zoom` on the root, which multiplies the base font, so everything sized in `rem` follows. Remembered as `globus-text` in `localStorage`. On a narrow portrait screen the stage buttons keep their size, or they would run into the rose.

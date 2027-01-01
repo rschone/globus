@@ -1,8 +1,10 @@
 // Builds public/data/areas.json: the outline of every named area that countries.json and lakes.json do not hold.
 import fs from 'node:fs'
 import mapshaper from 'mapshaper'
+import { shapes as landShapes } from '../src/places/land.js'
+import * as water from '../src/places/water.js'
 import { places } from '../src/places.js'
-import { bbox } from '../src/geo.js'
+import { bbox, contains } from '../src/geo.js'
 import { thin } from './thin.mjs'
 
 const read = (f) => JSON.parse(fs.readFileSync(`raw/${f}.geojson`, 'utf8')).features
@@ -142,11 +144,11 @@ function blunt(ring) {
 }
 
 /** Rings thinned to what their size can show; specks too small to see are left out. */
-function tidy(polys) {
+function tidy(polys, { parts = 1500, coarsest = 0.08, needles = true } = {}) {
   const [w, s, e, n] = bbox(polys)
-  const tolerance = Math.max(0.004, Math.min(0.08, Math.hypot(e - w, n - s) / 1500))
+  const tolerance = Math.max(0.004, Math.min(coarsest, Math.hypot(e - w, n - s) / parts))
   const size = (r) => Math.abs(r.reduce((sum, [x, y], i) => sum + x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y, 0)) / 2
-  const ring = (r) => thin(blunt(r), tolerance).map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)])
+  const ring = (r) => thin(needles ? blunt(r) : r, tolerance).map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)])
   const speck = (r) => size(r) < (4 * tolerance) ** 2
   const biggest = Math.max(...polys.map((p) => size(p[0])))
   return polys.filter((p) => !speck(p[0]) || size(p[0]) === biggest)
@@ -160,7 +162,7 @@ async function mend(polys) {
   const out = await mapshaper.applyCommands('-i in.json -clean gap-width=0 -o out.json format=geojson geojson-type=FeatureCollection precision=0.01', { 'in.json': collection(polys) })
   return JSON.parse(out['out.json']).features.filter((f) => f.geometry).flatMap((f) => polysOf(f.geometry))
 }
-const add = async (key, polys) => { out[key] = await mend(tidy(await shape(polys))) }
+const add = async (key, polys, detail) => { out[key] = await mend(tidy(await shape(polys), detail)) }
 for (const [name, source] of Object.entries(CONTINENTS)) await add(`continent:${name}`, continents[source])
 for (const [tables, file] of [[marine, 'ne_10m_geography_marine_polys'], [land, 'ne_10m_geography_regions_polys']]) {
   const features = read(file)
@@ -175,7 +177,45 @@ for (const [tables, file] of [[marine, 'ne_10m_geography_marine_polys'], [land, 
       await add(`${kind}:${name}`, polys)
     }
 }
+// The names of the other place files, drawn more coarsely: there are many, and most are small. Their `shapes` are
+// `{kind: {name: source name or list}}`; a name the tables above already drew is left alone. An island that is a whole
+// country is left to `areaOf`, which takes the country.
+// A long thin lake or island would pass for a needle, so none are cut.
+const COARSE = { parts: 500, coarsest: 0.15, needles: false }
+const COUNTRY_ISLANDS = [
+  'Bahamy', 'Bermudy', 'Cookovy ostrovy', 'Faerské ostrovy', 'Fidži', 'Filipíny', 'Grónsko', 'Guam',
+  'Island', 'Jamajka', 'Kapverdy', 'Kiribati', 'Komory', 'Kuba', 'Kypr', 'Madagaskar',
+  'Maledivy', 'Malta', 'Marshallovy ostrovy', 'Mauricius', 'Nová Kaledonie', 'Pitcairnovy ostrovy', 'Portoriko', 'Seychely',
+  'Svatá Helena', 'Tchaj-wan', 'Tonga', 'Vanuatu',
+]
+const SOURCES = ['ne_10m_geography_regions_polys', 'ne_10m_geography_marine_polys', 'ne_10m_lakes']
+const WATER = ['ocean', 'sea', 'strait', 'trench', 'seafloor', 'lake']
+const loaded = {}
+const named = (file, source) => (loaded[file] ??= read(file)).filter((f) => (f.properties.name ?? f.properties.NAME) === source)
+// Sources that are only a sliver of what they are named after.
+const SLIVERS = ['sea:Moře Scotia', 'strait:Drakeův průliv', 'strait:Luzonský průliv']
+const listed = new Map(places.map((p) => [`${p.kind}:${p.name}`, p]))
+// A lake that lakes.json holds at its point is left to `areaOf`.
+const lakes = JSON.parse(fs.readFileSync('public/data/lakes.json', 'utf8'))
+const inLakes = ({ lat, lon }) => lakes.some((l) => l.polys.some((p) => contains({ polys: [p], box: bbox([p]) }, lat, lon)))
+for (const table of [landShapes, water.shapes ?? {}])
+  for (const [kind, names] of Object.entries(table))
+    for (const [name, wanted] of Object.entries(names)) {
+      const key = `${kind}:${name}`
+      if (!wanted || out[key] || !listed.has(key) || SLIVERS.includes(key) || (kind === 'island' && COUNTRY_ISLANDS.includes(name))) continue
+      if (kind === 'lake' && inLakes(listed.get(key))) continue
+      const files = WATER.includes(kind) ? [SOURCES[1], SOURCES[2], SOURCES[0]] : SOURCES
+      const polys = [wanted].flat().flatMap((source) => {
+        const file = files.find((f) => named(f, source).length)
+        if (!file) throw new Error(`${key}: no source ${source}`)
+        return named(file, source).flatMap((f) => polysOf(f.geometry))
+      })
+      await add(key, polys, COARSE)
+      if (!out[key].length) { delete out[key]; console.warn('no visible shape:', key) }
+    }
+
 for (const p of places) {
+  if (p.added) continue
   const table = marine[p.kind] ?? land[p.kind]
   if (table && p.kind !== 'lake' && !(p.name in table)) console.warn('not in any table:', p.kind, p.name)
 }

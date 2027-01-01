@@ -7,6 +7,8 @@ import { Globe, axis, line, meridian, parallel } from './globe.js'
 import { Labels } from './labels.js'
 import { maps } from './maps.js'
 import { mountMenu } from './menu.js'
+import { mountNames } from './names.js'
+import { popover } from './popover.js'
 import { mountRose } from './rose.js'
 import { formatPoint } from './geo.js'
 import lines from './tools/lines.js'
@@ -35,8 +37,10 @@ function mountTextSize(changed) {
     document.documentElement.style.setProperty('--zoom', size)
     for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.size === size)
   }
-  set(buttons.find((b) => b.dataset.size === stored('globus-text'))?.dataset.size ?? '1')
-  for (const b of buttons) b.onclick = () => { set(b.dataset.size); stored('globus-text', b.dataset.size); changed() }
+  const size = buttons.find((b) => b.dataset.size === stored('globus-text'))?.dataset.size ?? '1'
+  set(size)
+  changed(+size)
+  for (const b of buttons) b.onclick = () => { set(b.dataset.size); stored('globus-text', b.dataset.size); changed(+b.dataset.size) }
 }
 
 /** Says how to turn and zoom the globe. Doing either ends it for good, using anything else only for this visit. */
@@ -71,7 +75,9 @@ async function start() {
   const labels = new Labels(globe, $('#labels'))
   const data = await loadData()
   const app = { globe, labels, data, place: null, tool: null, map: null }
-  mountTextSize(() => labels.remeasure())
+  mountTextSize((size) => { labels.text = size; labels.remeasure() })
+  const showNames = mountNames($('#names-panel'), $('#names'), labels, stored)
+  popover($('#names-open'), $('#names-panel'), () => $('#names-panel input'))
   /** Scrolls the panel, and nothing else, until `el` is in view or its start is at the top. Focus stays. */
   app.reveal = (el) => {
     if (!el.getClientRects().length) return
@@ -95,7 +101,7 @@ async function start() {
     if ($('[name=map]:checked').value !== map.id) return
     app.map?.unmount?.(app)
     app.map = map
-    labels.setMap(map.labels(data))
+    showNames(map, map.labels(data))
     $('#stage').classList.toggle('dark', !!map.dark)
     $('#legend').innerHTML = `<summary>${map.name}</summary><p>${map.text}</p>${map.legend()}`
     map.mount?.(app, $('#legend'))
@@ -110,7 +116,7 @@ async function start() {
       if (!shown()) return
       await globe.setMap(map, data)
       if (!shown()) return
-      labels.setMap(map.labels(data))
+      showNames(map, map.labels(data))
       status.hidden = true
     } catch (e) { if (shown()) missing(e) }
   }

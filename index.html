@@ -34,10 +34,14 @@
       </header>
       <div id="maps" popover role="radiogroup" aria-label="Mapa"></div>
       <div class="toggles">
-        <label class="check"><input type="checkbox" id="names" checked> Názvy</label>
+        <span class="names">
+          <label class="check"><input type="checkbox" id="names" checked> Názvy</label>
+          <button type="button" id="names-open" popovertarget="names-panel" aria-label="Které názvy a kolik jich ukazovat" title="Které názvy a kolik jich ukazovat"></button>
+        </span>
         <label class="check" title="Zeměpisná síť"><input type="checkbox" id="grid" checked> Síť</label>
         <label class="check" title="Růžice světových stran"><input type="checkbox" id="rose-on" checked> Růžice</label>
       </div>
+      <div id="names-panel" popover role="group" aria-label="Názvy na glóbu"></div>
       <div id="tabs" role="tablist" aria-label="Co chceš dělat"></div>
       <div id="tools"></div>
       <button type="button" id="about-open" class="about-link">O aplikaci</button>

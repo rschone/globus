@@ -61,13 +61,15 @@ export function areaOf(place, data) {
   let polys
   if (place.kind === 'country') polys = data.countries.find((c) => c.name === place.name)?.polys
   else polys = data.areas?.[`${place.kind}:${place.name}`]
+  // An island that is a whole country has its shape there.
+  if (!polys && place.kind === 'island') polys = data.countries.find((c) => c.name === place.name)?.polys
   if (!polys && place.kind === 'lake') polys = data.lakes.flatMap((l) => l.polys.filter((p) => contains({ polys: [p], box: bbox([p]) }, place.lat, place.lon)))
   if (!polys?.length) return null
   const main = mainParts(polys, place)
   const box = around(main.map((p) => bbox([p])))
   const [w, s, e, n] = box
   const center = e - w > 200 ? { lat: place.lat, lon: place.lon } : { lat: (s + n) / 2, lon: normLon((w + e) / 2) }
-  return { polys, main, box, center, approx: ['range', 'plain', 'desert'].includes(place.kind) }
+  return { polys, main, box, center, approx: ['range', 'plain', 'desert', 'plateau', 'basin', 'peninsula', 'trench', 'seafloor'].includes(place.kind) }
 }
 
 /** Where to fly so that the area shows. `frame` is what `fitView` takes; a very large area gets the whole globe. */
