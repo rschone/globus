@@ -290,7 +290,13 @@ const config = readFileSync(new URL('../server/wrangler.jsonc', import.meta.url)
 
 test('the deployment holds our origin, the EU, no logs and no secret', () => {
   const c = JSON.parse(config.replace(/^\s*\/\/.*$/gm, ''))
-  assert.deepEqual(c.vars, { ORIGINS: 'https://rschone.github.io', APP_URL: 'https://rschone.github.io/globus/', JURISDICTION: 'eu' })
+  const ours = ['https://rschone.github.io', 'https://skolniglobus.cz', 'https://www.skolniglobus.cz']
+  assert.deepEqual(c.vars, { ORIGINS: ours.join(','), APP_URL: 'https://rschone.github.io/globus/', JURISDICTION: 'eu' })
+  for (const origin of ours) assert.equal(corsHeaders(origin, c.vars.ORIGINS)['Access-Control-Allow-Origin'], origin)
+  for (const origin of ['https://skolniglobus.cz.example.com', 'http://skolniglobus.cz', 'https://skolniglobus.cz/', 'null'])
+    assert.equal(corsHeaders(origin, c.vars.ORIGINS)['Access-Control-Allow-Origin'], undefined, origin)
+  const check = readFileSync(new URL('../server/check-deployed.mjs', import.meta.url), 'utf8')
+  for (const origin of ours) assert.ok(check.includes(`'${origin}'`), origin)
   assert.deepEqual([c.workers_dev, c.preview_urls, c.logpush, c.send_metrics], [true, false, false, false])
   assert.deepEqual([c.observability.enabled, c.observability.logs.enabled, c.observability.logs.invocation_logs,
     c.observability.traces.enabled], [false, false, false, false])

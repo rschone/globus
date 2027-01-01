@@ -17,7 +17,8 @@
   "logpush": false,
   // The local runtime has no jurisdictions, so a local run of this file needs `--var JURISDICTION:`.
   "vars": {
-    "ORIGINS": "https://rschone.github.io",
+    // The app moves to its own domain; the old address stays while both are in use. Separated by commas or spaces.
+    "ORIGINS": "https://rschone.github.io,https://skolniglobus.cz,https://www.skolniglobus.cz",
     "APP_URL": "https://rschone.github.io/globus/",
     "JURISDICTION": "eu"
   },

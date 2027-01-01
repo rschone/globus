@@ -5,7 +5,8 @@ if (!/^https?:\/\//.test(base ?? '')) {
   console.error('Použití: node check-deployed.mjs https://globus-live.<subdoména>.workers.dev')
   process.exit(2)
 }
-const OURS = 'https://rschone.github.io'
+// The same list as ORIGINS in wrangler.jsonc; a test holds them together.
+const OURS = ['https://rschone.github.io', 'https://skolniglobus.cz', 'https://www.skolniglobus.cz']
 let failed = 0
 const check = (ok, what) => {
   console.log(`${ok ? 'ok    ' : 'CHYBA '} ${what}`)
@@ -51,10 +52,13 @@ try {
   check((await ask({ email, name: 'x' })).error === 'bad-teacher-name', 'a request without a name refused')
   check((await ask({ email, name: 'x'.repeat(5000) })).error === 'too-big', 'an oversized request refused')
   const preflight = (origin) => call('/games', { method: 'OPTIONS', headers: { Origin: origin } })
-  const ours = await preflight(OURS)
-  check(ours.cors === OURS, `CORS lets ${OURS} in`)
-  check(ours.methods?.includes('DELETE'), 'CORS allows DELETE')
-  for (const origin of ['https://example.com', 'http://localhost:5173', 'null'])
+  for (const origin of OURS) {
+    const ours = await preflight(origin)
+    check(ours.cors === origin, `CORS lets ${origin} in`)
+    check(ours.methods?.includes('DELETE'), `CORS allows DELETE from ${origin}`)
+  }
+  for (const origin of ['https://example.com', 'https://skolniglobus.cz.example.com', 'http://skolniglobus.cz',
+    'https://skolniglobus.com', 'https://rschone.github.io.example.com', 'http://localhost:5173', 'null'])
     check((await preflight(origin)).cors === null, `CORS keeps ${origin} out`)
   check((await call('/games/100000/stats', { headers: { Authorization: 'Bearer nonsense' } })).status === 404, '/stats is missing')
   for (const pin of ['000000', 'abc']) check((await call(`/games/${pin}`)).error === 'bad-pin', `wrong PIN ${pin} refused`)

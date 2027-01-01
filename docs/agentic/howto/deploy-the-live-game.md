@@ -53,6 +53,13 @@ Once, for a server that still has `TEACHERS` and `TEACHER_KEY`. The order matter
 3. `npx wrangler secret delete TEACHERS`, then `npx wrangler secret delete TEACHER_KEY`.
 4. Add the teachers in the app and hand each their key. Earlier sign-ins have ended.
 
+## Own domain
+
+The order of all steps is in [publish](publish.md#own-domain). The server's part, each deploy with the user's approval:
+
+1. Before anything else: `ORIGINS` names the new origins and keeps `https://rschone.github.io`; `npm run deploy`, then `node check-deployed.mjs <address>`.
+2. Only when the new address answers over HTTPS: set `APP_URL`, the address written into mails, to it; `npm run deploy`. Change the expected value in `test/live-server.test.js` with it.
+
 ## Changes
 
 - Teachers and requests for access: in the app, "Učitelé". A lost or leaked key: "Nový klíč".
