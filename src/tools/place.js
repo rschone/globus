@@ -4,6 +4,7 @@ import { POLAR, TROPIC, antipode, belt, formatLat, formatLon, formatPoint, km, k
 import { clock, fitView, formatOffset, offsetAt, riverPaths } from '../data.js'
 import { Combo, placeIndex, searchPlaces } from '../combo.js'
 import { KIND, stateOf } from '../places.js'
+import { mountAdd } from '../quiz/add.js'
 import { LAT, LON } from './lines.js'
 import records from './records.js'
 import lists, { matchLists } from '../records/index.js'
@@ -218,5 +219,8 @@ export default {
       ${pole || ['continent', 'ocean'].includes(p.kind) ? '' : this.ways(lat)}
       <div class="chips"><button type="button" data-go="antipode">Přeletět na opačnou stranu</button></div>`
     if (p.note && !short) this.card.querySelector('.title').after(Object.assign(document.createElement('p'), { textContent: p.note }))
+    const slot = document.createElement('div')
+    this.card.append(slot)
+    mountAdd(slot, this.app, p, { data })
   },
 }

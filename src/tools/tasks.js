@@ -1,52 +1,30 @@
+import { loadAreas } from '../areas.js'
+import { riverPaths } from '../data.js'
 import { h } from '../dom.js'
+import { formatPoint } from '../geo.js'
 import { mountBuilder, kindName } from '../quiz/build.js'
 import { decode, linkOf, readHash } from '../quiz/codec.js'
+import { LEVELS, REGIONS, THEMES, another, available, composeSet } from '../quiz/compose.js'
+import { store, titleOf } from '../quiz/drafts.js'
 import { newId, validateSet } from '../quiz/model.js'
 import { mountPlay } from '../quiz/play.js'
 import '../quiz/build.css'
 import { samples } from '../quiz/samples.js'
 
-const STORE = 'globus-sets'
 const count = (n) => `${n} ${n === 1 ? 'otázka' : n >= 2 && n <= 4 ? 'otázky' : 'otázek'}`
 const copy = (x) => JSON.parse(JSON.stringify(x))
-const titleOf = (set) => set.title?.trim() || 'Sada bez názvu'
+const COUNTS = [5, 10, 15, 20]
+const newSeed = () => Math.floor(Math.random() * 1e9)
 
-const isDraft = (d) => typeof d?.id === 'string' && Array.isArray(d.set?.questions) && d.set.questions.every((q) => q && typeof q === 'object')
-
-/** The teacher's drafts, kept in this browser. `memory` holds them for this visit when storage is blocked. */
-const store = {
-  memory: [],
-  broken: false,
-  read() {
-    if (this.broken) return this.memory
-    let text
-    try { text = localStorage.getItem(STORE) } catch { this.broken = true; return this.memory }
-    try {
-      const list = JSON.parse(text ?? '[]')
-      if (Array.isArray(list)) return list.filter(isDraft)
-    } catch { /* below */ }
-    // Something unreadable is put aside, never written over.
-    try { localStorage.setItem(`${STORE}-damaged`, text) } catch { this.broken = true }
-    return []
-  },
-  /** Reads again before writing, so that a set made in another window is not lost. */
-  change(edit) {
-    const list = edit(this.read())
-    this.memory = list
-    try {
-      localStorage.setItem(STORE, JSON.stringify(list))
-      this.broken = false
-    } catch { this.broken = true }
-  },
-  get(id) { return this.read().find((d) => d.id === id) },
-  save(draft) {
-    draft.updated = Date.now()
-    this.change((list) => (list.some((d) => d.id === draft.id) ? list.map((d) => (d.id === draft.id ? draft : d)) : [draft, ...list]))
-  },
-  remove(id) { this.change((list) => list.filter((d) => d.id !== id)) },
+/** The right answer in words, for the teacher's preview. */
+function answerOf(q) {
+  if (q.type === 'order') return q.correct.map((i, k) => `${k + 1}. ${q.items[i].text}`).join(', ')
+  if (q.type === 'number') return `${q.value.toLocaleString('cs')} ${q.unit}`.trim()
+  if (q.options) return q.options[q.correct].text
+  return q.target.name ?? formatPoint(q.target)
 }
 
-export default {
+const tasks = {
   id: 'tasks',
   name: 'Úlohy',
   mount(el, app) {
@@ -104,7 +82,7 @@ export default {
     const { view } = this
     if (view.name === 'playing') return
     if (view.name === 'build') return this.build()
-    const parts = { home: () => this.homeView(), set: () => this.setView(view), share: () => this.shareView(view), bad: () => this.badView(view), loading: () => [h('p', { role: 'status' }, 'Otevírám úlohu…')] }[view.name]()
+    const parts = { home: () => this.homeView(), set: () => this.setView(view), compose: () => this.composeView(), preview: () => this.previewView(), share: () => this.shareView(view), bad: () => this.badView(view), loading: () => [h('p', { role: 'status' }, 'Otevírám úlohu…')] }[view.name]()
     this.root.replaceChildren(h('div', { className: 'build' }, ...parts))
   },
 
@@ -128,7 +106,9 @@ export default {
       undo,
       store.broken && h('p', { className: 'error' }, 'Tento prohlížeč nedovolí sady ukládat. Po zavření stránky se ztratí.'),
       drafts.length ? h('ul', { className: 'sets' }, ...drafts.map((d) => this.draftRow(d))) : h('p', { className: 'hint' }, 'Vlastní sady zůstávají jen v tomto prohlížeči.'),
-      h('button', { type: 'button', className: 'wide', textContent: 'Nová sada', onclick: () => this.edit({ id: newId(), set: { v: 1, title: '', questions: [] } }, true) }),
+      h('div', { className: 'start' },
+        h('button', { type: 'button', textContent: 'Nová sada', onclick: () => this.edit({ id: newId(), set: { v: 1, title: '', questions: [] } }, true) }),
+        h('button', { type: 'button', textContent: 'Sestavit sadu', onclick: () => this.show({ name: 'compose' }) })),
     ]
   },
 
@@ -157,6 +137,128 @@ export default {
           button('Sdílet', () => this.show({ name: 'share', set }), { disabled: !set }),
           button('Kopie', () => { store.save({ id: newId(), set: { ...copy(d.set), title: `${name} (kopie)`.slice(0, 100) } }); this.render() }),
           button('Smazat', () => { this.asking = d.id; this.render() })))
+  },
+
+  // ---------- a set put together by the app ----------
+
+  composeView() {
+    const choice = (this.choice ??= { theme: THEMES[0].id, region: REGIONS[0].id, level: LEVELS[0].id, count: 10 })
+    const data = this.app.data
+    const most = available(choice, { data })
+    const fits = Math.min(choice.count, most)
+    const set = (key, value) => {
+      choice[key] = value
+      this.note = ''
+      const focus = document.activeElement?.dataset.key
+      this.render()
+      this.root.querySelector(`[data-key="${focus}"]`)?.focus({ preventScroll: true })
+    }
+    const select = (key, label, list) => h('div', { className: 'field' },
+      h('label', { htmlFor: `compose-${key}` }, label),
+      h('select', { id: `compose-${key}`, 'data-key': key, onchange: (e) => set(key, e.target.value) }, ...list.map((x) => {
+        const none = x.id !== choice[key] && !available({ ...choice, [key]: x.id }, { data })
+        return h('option', { value: x.id, selected: x.id === choice[key], disabled: none }, none ? `${x.name} (bez otázek)` : x.name)
+      })))
+    const chips = (key, label, list) => h('div', { className: 'field', role: 'group', 'aria-label': label },
+      h('b', {}, label),
+      h('div', { className: 'chips' }, ...list.map(([value, name]) => h('button', {
+        type: 'button', textContent: name, 'aria-pressed': choice[key] === value, 'data-key': `${key}-${value}`, onclick: () => set(key, value),
+      }))))
+    return [
+      this.back('Úlohy', () => this.home()),
+      this.heading('Sestavit sadu'),
+      h('p', { className: 'hint' }, 'Aplikace vybere otázky sama. Před uložením se ukážou a dají se vyměnit.'),
+      select('theme', 'Téma', THEMES),
+      select('region', 'Oblast', REGIONS),
+      chips('level', 'Obtížnost', LEVELS.map((l) => [l.id, l.name])),
+      chips('count', 'Počet otázek', COUNTS.map((n) => [n, String(n)])),
+      h('p', { className: 'hint', role: 'status' }, !most ? 'Pro tuhle volbu otázky nejsou. Zkusit jiné téma nebo oblast.'
+        : most < choice.count ? `Pro tuhle volbu jde sestavit nejvýš ${count(most)}.` : ''),
+      this.note && h('p', { className: 'error', role: 'alert' }, this.note),
+      h('button', {
+        type: 'button', className: 'main wide', disabled: !most || this.composing, 'data-key': 'compose',
+        textContent: this.composing ? 'Sestavuji…' : most && most < choice.count ? `Sestavit ${count(fits)}` : 'Sestavit',
+        onclick: () => this.compose(),
+      }),
+    ]
+  },
+
+  /** The shapes are fetched only now; without them the set comes out with fewer kinds of clues. */
+  async compose() {
+    const choice = { ...this.choice, seed: newSeed() }
+    choice.count = Math.min(choice.count, available(choice, { data: this.app.data }))
+    const from = this.view
+    this.composing = true
+    this.note = ''
+    this.render()
+    const [areas, paths] = (await Promise.allSettled([loadAreas(), riverPaths()])).map((r) => r.value)
+    this.composing = false
+    if (this.view !== from) return
+    const ctx = { data: this.app.data, areas, paths }
+    let set = null
+    try { set = composeSet(choice, ctx) } catch (e) { console.error(e) }
+    if (!set) {
+      this.note = 'Sadu se nepodařilo sestavit. Zkusit jinou volbu.'
+      return this.render()
+    }
+    this.composed = { set, choice, ctx, dropped: [], swaps: 0, note: '' }
+    this.show({ name: 'preview' })
+  },
+
+  /** One question of the preview for another of the same choice. */
+  swap(i) {
+    const made = this.composed
+    const { set, choice, ctx } = made
+    const next = (used) => another({ ...choice, seed: choice.seed + ++made.swaps, used }, ctx)
+    // What was swapped out before does not come back while there is anything else.
+    const q = next([...set.questions, ...made.dropped]) ?? next(set.questions)
+    if (q) {
+      made.dropped.push(set.questions[i])
+      set.questions[i] = q
+    }
+    made.note = q ? `Otázka ${i + 1} je vyměněná.` : 'Jiná otázka pro tuhle volbu už není.'
+    this.redraw(`swap${i}`)
+  },
+
+  /** Draws the view again where it is and keeps the focus on the same control. */
+  redraw(key) {
+    this.render()
+    this.root.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true })
+  },
+
+  previewView() {
+    const { set, note, dropped } = this.composed
+    const view = this.view
+    const again = () => this.show({ name: 'compose' })
+    return [
+      this.back('Změnit volbu', again),
+      this.heading(set.title),
+      h('p', { className: 'warning' }, 'Jsou tu i správné odpovědi. Neukazovat na projektoru. Sada zatím není uložená.'),
+      h('p', { className: 'hint', role: 'status' }, note),
+      h('ol', { className: 'preview' }, ...set.questions.map((q, i) => h('li', {},
+        h('small', {}, `${i + 1}. ${kindName(q)}`),
+        h('b', {}, q.text),
+        q.clues && h('details', {}, h('summary', {}, 'Nápovědy'), h('ol', {}, ...q.clues.map((c) => h('li', {}, c)))),
+        h('p', {}, `Správně: ${answerOf(q)}`),
+        h('div', { className: 'buttons' },
+          h('button', { type: 'button', textContent: 'Vyměnit', 'aria-label': `Vyměnit otázku ${i + 1}`, 'data-key': `swap${i}`, onclick: () => this.swap(i) }),
+          h('button', {
+            type: 'button', textContent: 'Odebrat', 'aria-label': `Odebrat otázku ${i + 1}`, 'data-key': `drop${i}`, disabled: set.questions.length < 2, onclick: () => {
+              dropped.push(...set.questions.splice(i, 1))
+              this.composed.note = `Odebráno, zbývá ${count(set.questions.length)}.`
+              this.redraw(`swap${Math.min(i, set.questions.length - 1)}`)
+            },
+          }))))),
+      h('button', {
+        type: 'button', className: 'main wide', textContent: 'Uložit a upravit', onclick: () => {
+          const draft = { id: newId(), set: copy(set) }
+          store.save(draft)
+          this.edit(draft, true)
+        },
+      }),
+      h('button', { type: 'button', className: 'wide', textContent: 'Hrát', onclick: () => this.show({ name: 'set', set: copy(set), from: 'composed', done: view }) }),
+      h('button', { type: 'button', className: 'plain', textContent: this.composing ? 'Sestavuji…' : 'Sestavit jinak', disabled: this.composing, onclick: () => this.compose() }),
+    ]
   },
 
   // ---------- builder ----------
@@ -193,11 +295,26 @@ export default {
     })
   },
 
+  /** Opens the tab with one own set in the builder, over whatever is shown. False when there is no such set. */
+  openDraft(id) {
+    const draft = store.get(id)
+    if (!draft) return false
+    this.dropLink()
+    this.leave()
+    this.builderState = { open: null }
+    this.deleted = null
+    this.asking = null
+    this.view = { name: 'build', id, draft }
+    if (this.app.tool === this) this.render()
+    else this.app.openTool(this.id)
+    return true
+  },
+
   // ---------- one set: start screen ----------
 
   /** The way back from a set or from sharing it. */
   previous(view) {
-    return view.done ? this.back('Zpět k úpravám', () => this.show(view.done)) : this.back('Úlohy', () => this.home())
+    return view.done ? this.back(view.done.name === 'preview' ? 'Zpět na otázky' : 'Zpět k úpravám', () => this.show(view.done)) : this.back('Úlohy', () => this.home())
   },
 
   setView(view) {
@@ -271,3 +388,6 @@ export default {
     this.play = mountPlay(root, this.app, { set: checked, mode, onExit: () => this.show(done) })
   },
 }
+
+export default tasks
+export const openDraft = (id) => tasks.openDraft(id)

@@ -1,0 +1,18 @@
+.add, .add-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.add p { margin: 0; overflow-wrap: anywhere; }
+.add button, .add select { min-height: 44px; border: 0; border-radius: 8px; padding: 7px 12px; background: #fff; font-weight: 600; }
+.add button { cursor: pointer; }
+.add button:hover { background: #d5e2eb; }
+.add-open { justify-self: start; }
+.add select { width: 100%; min-width: 0; }
+.add-form[hidden], .add-status[hidden] { display: none; }
+.add-form > label, .add legend { font-weight: 750; }
+.add fieldset { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
+.add legend { padding: 0 0 4px; }
+.add fieldset label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.add input[type=radio] { width: 1.2rem; height: 1.2rem; flex: none; }
+.add button.add-main { background: var(--ink); color: #fff; font-weight: 750; }
+.add button.add-main:disabled { background: #fff; color: var(--muted); cursor: default; }
+.add-status { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--ink); }
+.add-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.add-row:empty { display: none; }

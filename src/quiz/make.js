@@ -422,10 +422,13 @@ const MAP_OF = { country: 'political', city: 'political', lake: 'water', sea: 'w
 const label = (p) => p.name ?? formatPoint(p)
 const namesakes = (p) => places.some((q) => q.name === p.name && q.kind !== p.kind && !q.dup)
 
+// Kept as lakes on the map, though they are not lakes.
+const STILL = { Lipno: 'přehrada', 'Orlík': 'přehrada', Slapy: 'přehrada', 'Rožmberk': 'rybník', 'Máchovo jezero': 'rybník' }
+
 /** "Find it on the globe" for a place of the app. */
 export function fromPlace(place) {
   const { name, kind, lat, lon } = place
-  const word = KIND_WORD[kind] ?? 'místo'
+  const word = (kind === 'lake' && STILL[name]) || (KIND_WORD[kind] ?? 'místo')
   const tell = ['river', 'lake'].includes(kind) || namesakes(place)
   const text = `Najdi na glóbu: ${name}${tell && !name.toLowerCase().includes(word) ? ` (${word})` : ''}`
   // Coordinates say something about a point only; a river or an area has them just for its dot.
@@ -644,15 +647,22 @@ const IN = {
 }
 // On more than one continent, so that naming one would mislead.
 const ACROSS = ['Rusko', 'Turecko', 'Kazachstán', 'Egypt', 'Ázerbájdžán', 'Gruzie', 'Indonésie']
-const continentOf = ({ lat, lon }, areas) =>
-  CONTINENTS.find((n) => areas?.[`continent:${n}`] && contains({ polys: areas[`continent:${n}`], box: bbox(areas[`continent:${n}`]) }, lat, lon))
+const boxes = new WeakMap()
+const continentOf = ({ lat, lon }, areas) => CONTINENTS.find((n) => {
+  const polys = areas?.[`continent:${n}`]
+  if (!polys) return false
+  if (!boxes.has(polys)) boxes.set(polys, bbox(polys))
+  return contains({ polys, box: boxes.get(polys) }, lat, lon)
+})
 
 /** Neighbours by land: countries whose borders share points. */
 function neighbours(country, countries) {
-  const key = ([x, y]) => `${x},${y}`
-  const own = new Set(country.polys.flat(2).map(key))
-  return countries.filter((c) => c.name !== country.name && !NOT_STATES.includes(c.name) && c.polys.flat(2).filter((p) => own.has(key(p))).length > 1)
+  const own = new Set(country.polys.flat(2).map(pointKey))
+  return countries.filter((c) => c.name !== country.name && !NOT_STATES.includes(c.name) && keysOf(c).filter((k) => own.has(k)).length > 1)
 }
+const pointKey = ([x, y]) => `${x},${y}`
+const pointKeys = new WeakMap()
+const keysOf = (c) => pointKeys.get(c) ?? pointKeys.set(c, c.polys.flat(2).map(pointKey)).get(c)
 
 // Parts of the map that "the state ..." would be wrong for.
 const NOT_STATES = [
@@ -750,7 +760,31 @@ function measured(place, lists) {
   return null
 }
 
-const capitalsOf = (state, data) => places.filter((p) => p.kind === 'city' && p.capital && !p.dup && stateOf(p, data) === state)
+// More than one seat, or a capital that is argued about: none of them is asked or told.
+export const ARGUED = ['Izrael', 'Palestina', 'Jihoafrická republika', 'Bolívie', 'Pobřeží slonoviny', 'Tanzanie', 'Srí Lanka', 'Benin', 'Burundi', 'Eswatini']
+
+// Peaks that stand clearly inside one state. For any other, naming a state would take a side of a border.
+export const ONE_STATE_PEAKS = [
+  'Kilimandžáro', 'Aconcagua', 'Denali', 'Fudži', 'Etna', 'Vesuv', 'Olymp', 'Gerlachovský štít', 'Mount Kosciuszko', 'Mount Cook', 'Mount Kenya',
+  'Elbrus', 'Ararat', 'Popocatépetl', 'Pico de Orizaba', 'Mount Logan', 'Chimborazo', 'Huascarán', 'Ključevskaja', 'Ras Dašen', 'Mauna Kea',
+]
+
+// Finding the state of every capital takes long, so it is done once for the map's countries.
+const seats = new WeakMap()
+export function capitals(data) {
+  if (!seats.has(data.countries)) {
+    const out = new Map()
+    for (const p of places) {
+      if (p.kind !== 'city' || !p.capital || p.dup) continue
+      const state = stateOf(p, data)
+      if (ARGUED.includes(state)) continue
+      out.set(state, [...(out.get(state) ?? []), p])
+    }
+    seats.set(data.countries, out)
+  }
+  return seats.get(data.countries)
+}
+const capitalsOf = (state, data) => capitals(data).get(state) ?? []
 
 const degrees = (value, plus, minus, what) => `Ležím přibližně na ${Math.abs(Math.round(value))}° ${value > 0 ? plus : minus} ${what}.`
 
@@ -776,7 +810,9 @@ export function cluesFor(place, { seed = 1, data, lists = records } = {}) {
   if (measure) clues.push(measure)
   const through = kind === 'river' ? 'Protínám' : 'Prochází mnou'
   clues.push(...shuffled(crossed(lines, ROUGH.includes(kind) ? 1 : 0.3), `${seed}|${name}|lines`).slice(0, 2).map((l) => `${through} ${l.name}.`))
-  const continent = continentFor(place, lines, data)
+  // In a set about Czechia "in Europe" and "in the state Česko" say nothing.
+  const home = kind !== 'country' && (inCzechia(lat, lon) || lists.some((l) => l.id === 'czech-rivers' && l.items.some((i) => kind === 'river' && i.name === name)))
+  const continent = home ? null : continentFor(place, lines, data)
   if (continent) clues.push(`${LIE[kind] ?? 'Ležím'} ${IN[continent]}.`)
   const easy = []
   if (country) {
@@ -786,7 +822,8 @@ export function cluesFor(place, { seed = 1, data, lists = records } = {}) {
     // The best known neighbours of the largest part, so that an overseas border does not puzzle anyone.
     const largest = (c) => c.polys.reduce((a, b) => (extent(b[0]) > extent(a[0]) ? b : a))
     const known = neighbours({ ...country, polys: [largest(country)] }, data.countries)
-      .filter((n) => !names(n.name, name))
+      // A border of an overseas part, such as France in South America, would puzzle.
+      .filter((n) => !names(n.name, name) && neighbours({ ...n, polys: [largest(n)] }, [{ ...country, polys: [largest(country)] }]).length)
       .sort((a, b) => a.rank - b.rank || extent(largest(b)[0]) - extent(largest(a)[0]))
       .slice(0, 2)
     if (known.length) clues.push(`Mezi mé sousedy patří ${known.map((n) => n.name).join(' a ')}.`)
@@ -794,7 +831,7 @@ export function cluesFor(place, { seed = 1, data, lists = records } = {}) {
     if (capitals.length) easy.push(`${capitals.length > 1 ? 'Jedno z mých hlavních měst' : 'Mé hlavní město'} je ${capitals[0].name}.`)
   } else {
     const state = data.country(lat, lon)?.name
-    if (state && !NOT_STATES.includes(state) && STATE[kind]) clues.push(STATE[kind](state))
+    if (!home && state && !NOT_STATES.includes(state) && STATE[kind] && (kind !== 'peak' || ONE_STATE_PEAKS.includes(name))) clues.push(STATE[kind](state))
     clues.push(...group)
     if (kind === 'city' && place.capital) {
       const of = stateOf(place, data)

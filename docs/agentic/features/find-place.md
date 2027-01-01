@@ -9,6 +9,7 @@
 - Type a record question ("5 nejdelších řek") and jump to the [records](records.md) tab.
 - Click the globe to learn what is there.
 - From the card, unfold where the cardinal directions lead, or fly to the antipode.
+- "Přidat do úlohy" on the card (`mountAdd` in `src/quiz/add.js`): add the place as a question ("Najdi na glóbu", or "Hádej podle nápověd" where clues exist; a bare point as "Najdi souřadnice") to an own set or a new one, undo it, or open the set in the builder ([tasks](tasks.md#drafts)).
 
 ## Search
 

@@ -8,6 +8,8 @@
 - Build a set: "Najdi na glóbu", "Najdi souřadnice", "Vyber z možností", "Tipni číslo", "Seřaď", "Hádej podle nápověd"; reorder, try one question, delete with undo.
 - Fill a question from a place of the app, a record list, the distance or the time difference of two places.
 - Share a set as a link, and save a set that came by a link.
+- "Sestavit sadu": a whole set from a theme, region, level and count, shown with its answers before it is saved.
+- "Přidat do úlohy": add the found place to an own set from its card ([find place](find-place.md)).
 
 ## Data
 
@@ -61,10 +63,13 @@ Limits and checks are in `validateSet`. It rebuilds a set from known fields only
 | `src/quiz/make.js` | question generators from record lists and places, ordering, clue drafts |
 | `src/quiz/reach.js` | distance from a tap to an area's edge or a river's line |
 | `src/quiz/samples.js` | ready sets |
+| `src/quiz/compose.js` | puts a set together: `available`, `composeSet`, `another` |
+| `src/quiz/drafts.js` | own sets in the browser: `store`, `addQuestion`, `dropQuestion` |
+| `src/quiz/add.js`, `src/quiz/add.css` | the "Přidat do úlohy" button and form on the card of a place |
 | `src/quiz/play.js`, `src/quiz/play-logic.js`, `src/quiz/play.css` | the running game, its globe drawing and the unfinished run |
 | `src/quiz/build.js`, `src/quiz/build.css` | the builder of one draft; it shows the area or river of a target, or a ring of `full` around a point |
 
-`model`, `codec`, `session`, `channel`, `make`, `samples`, `reach` and `play-logic` have no DOM.
+`model`, `codec`, `session`, `channel`, `make`, `samples`, `compose`, `drafts`, `reach` and `play-logic` have no DOM.
 
 ## Modes
 
@@ -83,9 +88,21 @@ The game takes the whole panel: tabs, map menu and name switches are hidden unti
 - Questions about rivers use the terrain map: on the water map the currents cover them.
 - An explanation must not give away a later answer of the same set.
 
+## A set put together by the app
+
+- The form offers 5, 10, 15 or 20 questions; `available` says how many a choice can give; a few choices at times come out one short.
+- The names it may use are pools in `src/quiz/compose.js`, by level. A place added to the app is not used until it is in one.
+- A place is the subject of one question of a set only, and no type fills more than half of it.
+- A wrong option must be wrong beyond argument: seas carry every continent they touch, namesakes in the asked region are left out.
+- Arguable cases are left out of single continents (border countries, Easter Island), and disputed or multiple capitals are neither asked nor told.
+- Area shapes and river lines are fetched on "Sestavit". When that fails the set is made without them.
+- Nothing is stored until "Uložit a upravit". "Hrát" plays the unsaved set.
+
 ## Drafts
 
 - Own sets are kept in `localStorage` under `globus-sets` as `[{ id, set, updated }]`, saved after every change. A draft with errors is kept; it cannot be played or shared.
+- `openDraft(id)` in `src/tools/tasks.js` opens the tab with that set in the builder.
+- `dropQuestion` also removes a set that `addQuestion` made (`added: true`) once it is empty.
 - An unreadable store is copied to `globus-sets-damaged` before anything is written.
 - With storage blocked the drafts live until the page is closed, and the tab says so.
 - A draft question may carry builder-only fields (`ui`, `auto`, `base`, `rec`, `fresh`, `unmixed`, `answer`, `autoExplain`, `autoMap`). `validateSet` drops them.
@@ -105,7 +122,7 @@ Only two things are new: a channel with the same `send`, `subscribe`, `close` th
 
 ## Tests
 
-`test/quiz-model.test.js`, `test/quiz-codec.test.js`, `test/quiz-session.test.js`, `test/quiz-make.test.js`, `test/quiz-samples.test.js`, `test/quiz-play.test.js`, `test/quiz-reach.test.js`. The builder and the screens have none: check them in a browser.
+`test/quiz-model.test.js`, `test/quiz-codec.test.js`, `test/quiz-session.test.js`, `test/quiz-make.test.js`, `test/quiz-samples.test.js`, `test/quiz-play.test.js`, `test/quiz-reach.test.js`, `test/quiz-compose.test.js`, `test/quiz-drafts.test.js`. The builder and the screens have none: check them in a browser.
 
 ## Extending
 
