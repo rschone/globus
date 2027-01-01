@@ -1,15 +1,24 @@
 # Glóbus pro základní školy
 
-Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem základních škol. Umí přepínat mapy, vysvětluje světové strany, poledníky a rovnoběžky, hledá místa podle názvu nebo souřadnic, krok za krokem počítá časový rozdíl dvou míst a ukazuje zeměpisné rekordy se zkoušením.
+Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem základních škol.
 
-Aplikace je zveřejněná na https://rschone.github.io/globus/. Nové úpravy se tam dostanou až po ručním zveřejnění.
+**Vyzkoušejte ji: https://rschone.github.io/globus/** Běží v prohlížeči na počítači, tabletu i telefonu, bez instalace a bez přihlášení.
+
+## Co umí
+
+- **Mapy:** 13 map podle témat, s vysvětlivkami a přiblížením do detailu.
+- **Světové strany:** kterým směrem co leží a kam dojdete, když půjdete pořád rovně.
+- **Poledníky a rovnoběžky:** najde zadaný poledník nebo rovnoběžku a vysvětlí je.
+- **Najdi místo:** hledá podle názvu i souřadnic, u míst je odkaz na Wikipedii.
+- **Časový rozdíl:** krok za krokem spočítá rozdíl dvou míst, i s letním časem a výjimkami.
+- **Rekordy:** nejvyšší hory, nejhlubší jezera a další žebříčky, také se zkoušením.
 
 ## Mapy
 
 | Téma | Mapy |
 |---|---|
 | Povrch a nitro Země | terén, litosférické desky, zemětřesení a sopky |
-| Podnebí | podnebné pásy, teplota, srážky |
+| Podnebí | podnebné pásy, teplota v lednu a v červenci, roční srážky |
 | Voda | oceány, vodstvo a mořské proudy |
 | Živá příroda | přírodní krajiny |
 | Lidé a státy | státy, časová pásma, hustota zalidnění |
@@ -28,6 +37,14 @@ npm run preview   # zobrazí sestavený web
 ```
 
 Prohlížeč musí podporovat WebGL.
+
+## Zdroje a licence dat
+
+Mapy vycházejí z volně dostupných dat, například Natural Earth, NASA, USGS, NOAA, WorldPop a Climatic Research Unit. Úplný seznam s licencemi je v aplikaci pod odkazem O aplikaci a v [přehledu zdrojů](docs/agentic/howto/rebuild-data.md#sources). Data o teplotě, srážkách a časových pásmech jsou odvozená z databází pod licencí ODbL a pod stejnou licencí je nabízíme dál.
+
+## Zveřejnění
+
+Nahrání změn do repozitáře web nezmění. Nová verze se zveřejňuje ručně spuštěným workflow, postup je v [návodu](docs/agentic/howto/publish.md).
 
 ## Dokumentace
 
