@@ -1,10 +1,11 @@
 // The Cloudflare side: routes, the two Durable Objects and their sockets. The rules are in the other modules.
 import { DurableObject } from 'cloudflare:workers'
-import { HELLO_MS, MAX_BODY, isPin } from '../../src/live/protocol.js'
+import { HELLO_MS, MAX_BODY, checkEmail, cleanTeacherName, isPin } from '../../src/live/protocol.js'
 import { adminKey, auth, cleanEmail, couldSignIn, signInMode } from './auth.js'
 import { createGame, prepareGame } from './game.js'
-import { bearer, corsHeaders, fail, isLocalHost, readJson, reply } from './http.js'
+import { adminRoute, bearer, corsHeaders, fail, isLocalHost, readJson, reply } from './http.js'
 import { WRONG_PINS_A_MINUTE, counter, network } from './limits.js'
+import { deliver, mailSetUp } from './mail.js'
 import { newPin } from './secret.js'
 import { sqlStore } from './sql-store.js'
 
@@ -22,7 +23,9 @@ export class Lobby extends DurableObject {
   verify(args) { return this.thenWake(this.auth.verify(args)) }
   verifyKey(args) { return this.thenWake(this.auth.verifyKey(args)) }
   me(args) { return this.auth.me(args) }
-  manage(args) { return this.auth.manage(args) }
+  manage(args) { return this.thenWake(this.auth.manage(args)) }
+  ask(args) { return this.thenWake(this.auth.ask(args)) }
+  mailSlot() { return this.thenWake(this.auth.mailSlot()) }
   blocked(ip) { return this.wrong.blocked(ip) }
   miss(ip) { this.wrong.hit(ip) }
 
@@ -186,9 +189,11 @@ async function route(request, env, cors) {
     if (pathname === '/auth/start' && !cleanEmail(body.email)) return fail('bad-email', cors)
     if (pathname === '/auth/start') {
       // The same for every address: nothing tells who is on the list.
-      if (mode === 'key') return reply({ ok: true, mode }, cors)
+      // `mail` says only whether keys can go by e-mail.
+      const mail = mailSetUp(env, local)
+      if (mode === 'key') return reply({ ok: true, mode, mail }, cors)
       const out = await lobby.start({ ...who, ip, email: body.email })
-      return out.error ? fail(out.error, cors) : reply({ ok: true, ...sendCode(env, out.code) }, cors)
+      return out.error ? fail(out.error, cors) : reply({ ok: true, mail, ...sendCode(env, out.code) }, cors)
     }
     const given = { ...who, email: body.email, code: body.code }
     const out = mode === 'key' ? await lobby.verifyKey({ ...given, ip }) : await lobby.verify(given)
@@ -200,22 +205,32 @@ async function route(request, env, cors) {
     return user ? reply(user, cors) : fail('login', cors)
   }
 
-  const teacher = /^\/teachers(?:\/([A-Za-z0-9_-]{1,40})(\/key)?)?$/.exec(pathname)
-  if (teacher) {
-    const [, id, renew] = teacher
-    const action = id
-      ? (renew ? request.method === 'POST' && 'rekey' : request.method === 'DELETE' && 'remove')
-      : (request.method === 'GET' && 'list') || (request.method === 'POST' && 'add')
-    if (!action) return missing(cors)
+  // Asking for access needs no sign-in.
+  if (request.method === 'POST' && pathname === '/requests') {
+    const { body, error } = await readJson(request, SMALL_BODY)
+    if (error) return fail(error, cors)
+    // What cannot be right never reaches the lobby object.
+    const bad = checkEmail(body.email).error ?? (cleanTeacherName(body.name) ? null : 'bad-teacher-name')
+    if (bad) return fail(bad, cors)
+    const out = await lobby.ask({ email: body.email, name: body.name, ip, admins: env.ADMINS })
+    return out.error ? fail(out.error, cors) : reply({ ok: true, mail: mailSetUp(env, local) }, cors)
+  }
+
+  const admin = adminRoute(request.method, pathname)
+  if (admin) {
+    const { action, id } = admin
     if (!token) return fail('login', cors)
-    let email
-    if (action === 'add') {
-      const { body, error } = await readJson(request, SMALL_BODY)
-      if (error) return fail(error, cors)
-      email = body.email
+    let body = {}
+    if (action === 'add' || action === 'rekey') {
+      const read = await readJson(request, SMALL_BODY)
+      if (read.error) return fail(read.error, cors)
+      body = read.body
     }
-    const out = await lobby.manage({ ...who, token, action, id, email })
-    return out.error ? fail(out.error, cors) : reply(out, cors)
+    const out = await lobby.manage({ ...who, token, action, id, email: body.email, name: body.name })
+    if (out.error) return fail(out.error, cors)
+    // The mail goes from here, not from the lobby, so that a slow provider holds up nobody.
+    if (action === 'approve' || body.send === true) return reply(await deliver(env, out, { local, reserve: () => lobby.mailSlot() }), cors)
+    return reply(action === 'rekey' ? { key: out.key } : out, cors)
   }
 
   if (request.method === 'POST' && pathname === '/games') {

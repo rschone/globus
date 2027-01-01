@@ -37,7 +37,7 @@ npm run build     # sestaví web do složky dist/
 npm run preview   # zobrazí sestavený web
 ```
 
-Živá hra potřebuje vlastní malý server na Cloudflare a na zveřejněném webu je jen tehdy, když je tento server nastavený ([nasazení a vypnutí](docs/agentic/howto/deploy-the-live-game.md)); zakládat hry můžou jen učitelé, které přidal správce (přihlášení je v záložce Úlohy pod sadami). Na vlastním počítači se server spustí příkazem `cd server && npm install && npm run dev` ([návod](docs/agentic/howto/run-the-live-game.md)).
+Živá hra potřebuje vlastní malý server na Cloudflare a na zveřejněném webu je jen tehdy, když je tento server nastavený ([nasazení a vypnutí](docs/agentic/howto/deploy-the-live-game.md)); zakládat hry můžou jen učitelé, které přidal správce (přihlášení je v záložce Úlohy pod sadami). Učitel může o přístup požádat ve formuláři u přihlášení; po schválení mu klíč přijde e-mailem, pokud je odesílání nastavené, jinak mu ho předá správce. Na vlastním počítači se server spustí příkazem `cd server && npm install && npm run dev` ([návod](docs/agentic/howto/run-the-live-game.md)).
 
 Prohlížeč musí podporovat WebGL.
 

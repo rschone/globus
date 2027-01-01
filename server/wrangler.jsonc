@@ -1,5 +1,6 @@
 // The deployment. `dev.mjs` runs the same file and adds DEV_LOGIN and its own ORIGINS, which are never written here.
-// ADMINS and ADMIN_KEY are secrets (`wrangler secret put`), never written to a file.
+// ADMINS and ADMIN_KEY are secrets (`wrangler secret put`), never written to a file. So are MAIL_KEY (Brevo) and
+// MAIL_FROM (its verified sender); without both, keys are shown to the administrator instead of being e-mailed.
 {
   "name": "globus-live",
   "main": "src/index.js",
@@ -17,6 +18,7 @@
   // The local runtime has no jurisdictions, so a local run of this file needs `--var JURISDICTION:`.
   "vars": {
     "ORIGINS": "https://rschone.github.io",
+    "APP_URL": "https://rschone.github.io/globus/",
     "JURISDICTION": "eu"
   },
   "durable_objects": {

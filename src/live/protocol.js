@@ -18,6 +18,11 @@ export const TOKEN_HOURS = 12
 export const GAME_HOURS = 24
 export const HELLO_MS = 10_000
 export const MAX_TEACHERS = 200
+export const TEACHER_NAME_MIN = 2
+export const TEACHER_NAME_MAX = 60
+export const MAX_REQUESTS = 100
+export const REQUEST_DAYS = 30
+export const MAILS_A_DAY = 50
 
 /** Error code -> what to tell the person. The server sends the code only. */
 export const ERRORS = {
@@ -36,6 +41,12 @@ export const ERRORS = {
   'not-admin': 'Tohle může dělat jen správce.',
   exists: 'Tenhle e-mail už v seznamu je.',
   'teachers-full': `Seznam je plný, vejde se ${MAX_TEACHERS} učitelů. Nejdřív někoho odeber.`,
+  'email-accents': 'Adresa nesmí obsahovat písmena s háčky a čárkami. Napište ji prosím bez nich.',
+  'bad-teacher-name': `Vyplňte jméno, ${TEACHER_NAME_MIN} až ${TEACHER_NAME_MAX} znaků.`,
+  'requests-full': 'Čekajících žádostí je teď příliš mnoho. Zkuste to prosím později.',
+  'no-request': 'Tahle žádost už v seznamu není. Obnovte stránku.',
+  'mail-failed': 'E-mail se nepodařilo odeslat.',
+  'mail-limit': `Dnes už odešlo ${MAILS_A_DAY} e-mailů, víc jich za 24 hodin neposíláme.`,
   'no-teacher': 'Tenhle záznam už v seznamu není. Obnov stránku.',
   offline: 'Nejde se spojit. Zkontroluj internet.',
   server: 'Server teď neodpovídá správně. Zkus to za chvíli.',
@@ -44,8 +55,7 @@ export const ERRORS = {
 // Control, format, private and unassigned characters, and those that draw nothing, such as Hangul fillers.
 const INVISIBLE = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu
 
-/** A name fit for a projector, or null: 1 to 20 characters that can be seen. */
-export function cleanName(text) {
+function visible(text, min, max) {
   if (typeof text !== 'string' || text.length > 200) return null
   const name = text.normalize('NFC')
     .replace(/\s+/g, ' ')
@@ -54,7 +64,51 @@ export function cleanName(text) {
     .replace(/(\p{M}{2})\p{M}+/gu, '$1')
     .replace(/ +/g, ' ')
     .trim()
-  return [...name].length <= NAME_MAX && /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) ? name : null
+  const length = [...name].length
+  return length >= min && length <= max && /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) ? name : null
+}
+
+/** A name fit for a projector, or null: 1 to 20 characters that can be seen. */
+export const cleanName = (text) => visible(text, 1, NAME_MAX)
+/** The name a teacher asks for access with, or null: 2 to 60 characters. */
+export const cleanTeacherName = (text) => visible(text, TEACHER_NAME_MIN, TEACHER_NAME_MAX)
+
+const LOCAL_PART = /^[a-z0-9!#$%&'*+/=?^_`{|}~.-]+$/
+const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
+
+/**
+ * `{email}`, trimmed and in small letters, or `{error}`: 'email-accents' or 'bad-email'. The form and the server
+ * use this one. Signing in is not checked with it: an address added before it keeps working.
+ */
+export function checkEmail(text) {
+  const bad = { error: 'bad-email' }
+  if (typeof text !== 'string' || text.length > 1000) return bad
+  const email = text.trim().normalize('NFC').toLowerCase()
+  const parts = email.split('@')
+  if (parts.length !== 2 || email.length > 254 || /[\s\p{C}]/u.test(email)) return bad
+  if (/[^\x00-\x7f]/.test(email) && /\p{L}/u.test(email.replace(/[a-z]/g, ''))) return { error: 'email-accents' }
+  const [local, domain] = parts
+  const labels = domain.split('.')
+  const good = local.length <= 64 && LOCAL_PART.test(local) && !/^\.|\.$|\.\./.test(local) &&
+    labels.length > 1 && labels.every((l) => LABEL.test(l)) && /^[a-z]{2,}$/.test(labels.at(-1))
+  return good ? { email } : bad
+}
+
+const SLIPS = {
+  'gmail.com': ['gmial.com', 'gmai.com', 'gamil.com', 'gnail.com', 'gmail.co', 'gmail.con', 'gmail.cz'],
+  'seznam.cz': ['seznam.cy', 'seznma.cz', 'sezam.cz', 'seznam.cu', 'senzam.cz'],
+  'centrum.cz': ['centrum.cy', 'centum.cz'],
+  'email.cz': ['email.cy', 'emial.cz'],
+  'hotmail.com': ['hotmial.com', 'hotmai.com'],
+}
+
+/** The address one probably meant, for a common slip after the @, or null. Only a hint: a person may ignore it. */
+export function suggestEmail(text) {
+  const { email } = checkEmail(text)
+  if (!email) return null
+  const [local, domain] = email.split('@')
+  const meant = Object.keys(SLIPS).find((right) => SLIPS[right].includes(domain))
+  return meant ? `${local}@${meant}` : null
 }
 
 /** `name`, or with the first free number after it when somebody already has it. */

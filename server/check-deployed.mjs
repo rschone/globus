@@ -35,15 +35,21 @@ try {
   check(!wrong.token && ['bad-code', 'mail-off', 'too-many'].includes(wrong.error), `no sign-in without the key (${wrong.error})`)
   for (const headers of [{}, { Authorization: 'Bearer nonsense' }])
     check((await call('/games', { body: {}, headers })).error === 'login', 'no game without a sign-in')
-  const admin = [['GET', '/teachers'], ['POST', '/teachers', { email }], ['POST', '/teachers/x/key'], ['DELETE', '/teachers/x']]
+  const admin = [['GET', '/teachers'], ['POST', '/teachers', { email }], ['POST', '/teachers/x/key'], ['DELETE', '/teachers/x'],
+    ['GET', '/requests'], ['POST', '/requests/x/approve'], ['DELETE', '/requests/x']]
   for (const headers of [{}, { Authorization: 'Bearer nonsense' }]) {
     const how = headers.Authorization ? 'with a false token' : 'without a sign-in'
     check((await call('/me', { headers })).error === 'login', `/me refused ${how}`)
     for (const [method, path, body] of admin) {
       const out = await call(path, { method, body, headers })
-      check(out.status === 401 && out.error === 'login' && !out.teachers && !out.key, `${method} ${path} refused ${how}`)
+      check(out.status === 401 && out.error === 'login' && !out.teachers && !out.requests && !out.key, `${method} ${path} refused ${how}`)
     }
   }
+  // Asking for access: only what is refused, so that no request is left behind.
+  const ask = (body) => call('/requests', { body })
+  check((await ask({ email: 'nonsense', name: 'Kontrola' })).error === 'bad-email', 'a request with a bad address refused')
+  check((await ask({ email, name: 'x' })).error === 'bad-teacher-name', 'a request without a name refused')
+  check((await ask({ email, name: 'x'.repeat(5000) })).error === 'too-big', 'an oversized request refused')
   const preflight = (origin) => call('/games', { method: 'OPTIONS', headers: { Origin: origin } })
   const ours = await preflight(OURS)
   check(ours.cors === OURS, `CORS lets ${OURS} in`)

@@ -3,6 +3,7 @@ import { isPin } from './protocol.js'
 
 const TOKEN = 'globus-teacher'
 const PLACE = 'globus-live'
+const MAIL = 'globus-mail'
 const WAITS = [250, 500, 1000, 2000, 4000, 5000]
 const WELCOME_MS = 10_000
 const TERMINAL = ['bad-pin', 'full', 'bad-name', 'bad-key', 'ended']
@@ -74,11 +75,21 @@ export function api(base, { fetch = (...a) => globalThis.fetch(...a), storage, n
       return out
     },
     teachers: async () => (await signed('/teachers')).teachers,
-    addTeacher: (email) => signed('/teachers', { email }),
-    renewKey: (id) => signed(`/teachers/${encodeURIComponent(id)}/key`, {}),
+    addTeacher: (email, { name, send } = {}) => signed('/teachers', { email, ...(name && { name }), ...(send && { send }) }),
+    renewKey: (id, { send } = {}) => signed(`/teachers/${encodeURIComponent(id)}/key`, { ...(send && { send }) }),
     removeTeacher: (id) => signed(`/teachers/${encodeURIComponent(id)}`, undefined, 'DELETE'),
     signOut: () => store.remove(TOKEN),
-    start: (email) => request('/auth/start', { email }),
+    async start(email) {
+      const out = await request('/auth/start', { email })
+      store.set(MAIL, out.mail === true)
+      return out
+    },
+    /** Whether the server can send keys by e-mail, as it said at the last sign-in of this tab. */
+    mail: () => store.get(MAIL) === true,
+    askAccess: (email, name) => request('/requests', { email, name }),
+    requests: async () => (await signed('/requests')).requests,
+    approve: (id) => signed(`/requests/${encodeURIComponent(id)}/approve`, {}),
+    refuse: (id) => signed(`/requests/${encodeURIComponent(id)}`, undefined, 'DELETE'),
     async verify(email, code) {
       const out = await request('/auth/verify', { email, code })
       store.set(TOKEN, { token: out.token, expires: out.expires, role: out.role })

@@ -152,12 +152,16 @@ const tasks = {
     // Once per visit of the home screen: a removed teacher must not go on looking signed in.
     if (this.asked !== this.view) {
       const view = (this.asked = this.view)
-      server.me().catch(() => {}).then(() => { if (this.view === view && this.app.tool === this && server.role() !== role) this.render() })
+      const before = this.waiting
+      server.me()
+        .then(async () => { this.waiting = server.role() === 'admin' ? (await server.requests()).length : 0 })
+        .catch(() => {})
+        .then(() => { if (this.view === view && this.app.tool === this && (server.role() !== role || this.waiting !== before)) this.render() })
     }
     return h('div', { className: 'account' },
       h('p', { className: 'hint' }, `Přihlášení: ${role === 'admin' ? 'správce' : 'učitel'}`),
       h('div', { className: 'buttons' },
-        role === 'admin' && h('button', { type: 'button', textContent: 'Učitelé', onclick: go('teachers') }),
+        role === 'admin' && h('button', { type: 'button', textContent: this.waiting ? `Učitelé (${this.waiting})` : 'Učitelé', onclick: go('teachers') }),
         h('button', { type: 'button', textContent: 'Odhlásit', onclick: () => { server.signOut(); this.render() } })))
   },
 

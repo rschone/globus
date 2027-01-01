@@ -407,3 +407,52 @@ test('refused as administrator: signed in as a teacher from then on, or not at a
   await assert.rejects(server.teachers(), { code: 'login' })
   assert.equal(server.token(), null)
 })
+
+// ---------- asking for access ----------
+
+test('asking for access needs no sign-in and says whether a key can come by mail', async () => {
+  const { server, calls } = account({ 'POST /requests': { ok: true, mail: false } })
+  assert.equal((await server.askAccess('u@skola.cz', 'Jana Nová')).mail, false)
+  assert.deepEqual([calls[0].method, calls[0].path, calls[0].auth, calls[0].body], ['POST', '/requests', undefined, { email: 'u@skola.cz', name: 'Jana Nová' }])
+  assert.ok(!calls[0].url.includes('@'))
+})
+
+test('a refused request gives its code', async () => {
+  for (const [status, code] of [[429, 'too-many'], [409, 'requests-full'], [400, 'email-accents'], [400, 'bad-teacher-name']]) {
+    const { server } = account({ 'POST /requests': [status, { error: code }] })
+    await assert.rejects(server.askAccess('u@skola.cz', 'Jana'), { code })
+  }
+})
+
+test('the sign-in remembers whether mail works', async () => {
+  const { server } = account({ 'POST /auth/start': { ok: true, mode: 'key', mail: true } })
+  assert.equal(server.mail(), false)
+  await server.start('a@b.cz')
+  assert.equal(server.mail(), true)
+})
+
+test('the administrator lists, approves and refuses requests, and can have a key mailed', async () => {
+  const request = { id: 'R1', email: 'u@skola.cz', name: 'Jana', added: 1 }
+  const { server, calls } = account({
+    ...signIn('admin'),
+    'GET /requests': { requests: [request] },
+    'POST /requests/R1/approve': { teacher: { id: 'T1' }, sent: true },
+    'DELETE /requests/R1': { ok: true },
+    'POST /teachers': { teacher: { id: 'T2' }, sent: false, key: 'AAAA', why: 'mail-failed' },
+    'POST /teachers/T2/key': { sent: true },
+  })
+  await server.verify('a@b.cz', 'KEY')
+  assert.deepEqual(await server.requests(), [request])
+  assert.equal((await server.approve('R1')).sent, true)
+  await server.refuse('R1')
+  assert.equal((await server.addTeacher('v@skola.cz', { name: 'Petr', send: true })).why, 'mail-failed')
+  await server.renewKey('T2', { send: true })
+  await server.addTeacher('w@skola.cz')
+  assert.deepEqual(calls.slice(1).map((c) => [c.method, c.path, c.auth, c.body]), [
+    ['GET', '/requests', 'Bearer tok', undefined], ['POST', '/requests/R1/approve', 'Bearer tok', {}],
+    ['DELETE', '/requests/R1', 'Bearer tok', undefined],
+    ['POST', '/teachers', 'Bearer tok', { email: 'v@skola.cz', name: 'Petr', send: true }],
+    ['POST', '/teachers/T2/key', 'Bearer tok', { send: true }],
+    ['POST', '/teachers', 'Bearer tok', { email: 'w@skola.cz' }],
+  ])
+})

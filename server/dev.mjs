@@ -1,6 +1,7 @@
 // `npm run dev`: the server on this computer only; `npm run dev -- --lan` opens it to the local network. DEV_LOGIN is set here and nowhere else, so that a deployment
 // cannot turn it on by accident. `npm run dev -- --port 8790` changes the port; ADMINS and ORIGINS of the shell
-// are passed on when they are set. Without ADMINS whoever signs in is an administrator.
+// are passed on when they are set. Without ADMINS whoever signs in is an administrator. No e-mail is ever sent
+// here: a fake says so in this terminal and the app shows the text; DEV_MAIL=off or DEV_MAIL=fail try the other ways.
 import { spawn } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -19,7 +20,7 @@ const origins = ['localhost', '127.0.0.1', ...lan]
 
 // The local runtime has no jurisdictions: an empty one takes the deployment's 'eu' away.
 const vars = ['DEV_LOGIN:1', 'JURISDICTION:', `ORIGINS:${process.env.ORIGINS ?? origins.join(',')}`]
-if (process.env.ADMINS) vars.push(`ADMINS:${process.env.ADMINS}`)
+for (const name of ['ADMINS', 'DEV_MAIL']) if (process.env[name]) vars.push(`${name}:${process.env[name]}`)
 
 if (lanOpen) {
   console.log(`\nPOZOR: server je teď dostupný ostatním v místní síti${lan.length ? ` (${lan.map((a) => `http://${a}:${port}`).join(', ')})` : ''}.`)

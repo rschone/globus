@@ -1,9 +1,12 @@
 // Sign-in of administrators and teachers, and the list of teachers. No Cloudflare here.
 //
 // Administrators are the ADMINS variable and ADMIN_KEY; they are never stored. Teachers are kept as
-// `teacher:<id>` with their address, the hash of their key and two dates. A token says what it was made with, and
+// `teacher:<id>` with their address, name, the hash of their key and two dates, and a request for access as
+// `request:<id>` until it is decided or 30 days old. A token says what it was made with, and
 // that is looked up again at every use: removing a teacher or changing a key ends the sign-ins at once.
-import { CODE_LENGTH, CODE_MINUTES, CODE_TRIES, MAX_TEACHERS, TOKEN_HOURS } from '../../src/live/protocol.js'
+import {
+  CODE_LENGTH, CODE_MINUTES, CODE_TRIES, MAILS_A_DAY, MAX_REQUESTS, MAX_TEACHERS, REQUEST_DAYS, TOKEN_HOURS, checkEmail, cleanTeacherName,
+} from '../../src/live/protocol.js'
 import { counter } from './limits.js'
 import { below, hash, newKey } from './secret.js'
 
@@ -18,6 +21,9 @@ export const KEY_WINDOW = 10 * 60_000
 export const PAIR_TRIES = 15
 export const IP_TRIES = 20
 export const ADDRESS_TRIES = 50
+// Requests for access from one network.
+export const ASKS = 5
+export const ASK_WINDOW = 3_600_000
 
 // A teacher's key, typed from paper: no 0 O 1 I L.
 export const KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -87,7 +93,7 @@ export function auth(store, now = Date.now) {
   /** Deletes what has expired and says when the next row does, or null. */
   function sweep() {
     let next = null
-    for (const prefix of ['code:', 'token:', 'sends:', 'tries:', 'tries-ip:'])
+    for (const prefix of ['code:', 'token:', 'sends:', 'tries:', 'tries-ip:', 'asks:', 'request:', 'mailed'])
       for (const [key, value] of store.entries(prefix)) {
         if (value.expires <= now()) store.delete(key)
         else next = Math.min(next ?? Infinity, value.expires)
@@ -106,7 +112,14 @@ export function auth(store, now = Date.now) {
 
   const teachers = () => store.entries('teacher:').map(([key, value]) => ({ id: key.slice('teacher:'.length), ...value }))
   const byEmail = (email) => teachers().find((t) => t.email === email)
-  const shown = ({ id, email, added, seen }) => ({ id, email, added, seen })
+  // Teachers added before names existed have none.
+  const shown = ({ id, email, name, added, seen }) => ({ id, email, name: name ?? null, added, seen })
+
+  const requests = () => store.entries('request:').filter(([, value]) => value.expires > now())
+    .map(([key, value]) => ({ id: key.slice('request:'.length), ...value }))
+  const dropRequests = (email) => {
+    for (const request of requests()) if (request.email === email) store.delete(`request:${request.id}`)
+  }
 
   function grant(tokenHash, token, role, what) {
     const expires = now() + TOKEN_HOURS * 3_600_000
@@ -139,17 +152,43 @@ export function auth(store, now = Date.now) {
     return good ? { role: 'admin', ...(email && { email }) } : null
   }
 
-  async function add(given) {
-    const email = cleanEmail(given)
-    if (!email) return { error: 'bad-email' }
-    const key = makeTeacherKey()
-    const record = { email, key: await teacherKeyHash(key), added: now(), seen: null }
-    const id = newKey().slice(0, 16)
-    // No await from here: two requests must not add one address twice.
+  /** No await in here: two requests must not add one address twice. */
+  function enrol(email, name, hashed, key) {
     if (byEmail(email)) return { error: 'exists' }
     if (teachers().length >= MAX_TEACHERS) return { error: 'teachers-full' }
+    const id = newKey().slice(0, 16)
+    const record = { email, ...(name && { name }), key: hashed, added: now(), seen: null }
     store.put(`teacher:${id}`, record)
+    dropRequests(email)
     return { teacher: shown({ id, ...record }), key }
+  }
+
+  async function add(given, givenName) {
+    const { email, error } = checkEmail(given)
+    if (error) return { error }
+    // By hand a name may be left out.
+    const name = givenName === undefined || givenName === '' ? null : cleanTeacherName(givenName)
+    if (name === null && givenName) return { error: 'bad-teacher-name' }
+    const key = makeTeacherKey()
+    return enrol(email, name, await teacherKeyHash(key), key)
+  }
+
+  async function approve(id) {
+    const key = makeTeacherKey()
+    const hashed = await teacherKeyHash(key)
+    // The request is read and removed in one go: approving twice at once makes one teacher and one mail.
+    const request = requests().find((r) => r.id === id)
+    if (!request) return { error: 'no-request' }
+    const out = enrol(request.email, request.name, hashed, key)
+    // Someone added by hand meanwhile: the request has nothing left to ask for.
+    if (out.error === 'exists') dropRequests(request.email)
+    return out
+  }
+
+  function refuse(id) {
+    if (!requests().some((r) => r.id === id)) return { error: 'no-request' }
+    store.delete(`request:${id}`)
+    return { ok: true }
   }
 
   async function rekey(id) {
@@ -158,7 +197,7 @@ export function auth(store, now = Date.now) {
     const record = store.get(`teacher:${id}`)
     if (!record) return { error: 'no-teacher' }
     store.put(`teacher:${id}`, { ...record, key: hashed })
-    return { key }
+    return { key, email: record.email, name: record.name }
   }
 
   function remove(id) {
@@ -171,6 +210,17 @@ export function auth(store, now = Date.now) {
     me,
     sweep,
 
+    /**
+     * Takes one of the day's e-mails, before it is sent and with no await: two at once cannot pass the limit. A mail
+     * that then fails has used its one too.
+     */
+    mailSlot() {
+      const sent = (store.get('mailed')?.at ?? []).filter((t) => t > now() - 86_400_000)
+      if (sent.length >= MAILS_A_DAY) return false
+      keep('mailed', { at: [...sent, now()], expires: now() + 86_400_000 })
+      return true
+    },
+
     /** The earliest expiry of the rows written since the last call, or null. */
     due() {
       const at = due
@@ -179,13 +229,40 @@ export function auth(store, now = Date.now) {
     },
 
     /** What only an administrator may do; the right is checked here, with the deed. */
-    async manage({ action, id, email, ...who }) {
+    async manage({ action, id, email, name, ...who }) {
       const user = await me(who)
       if (!user) return { error: 'login' }
       if (user.role !== 'admin') return { error: 'not-admin' }
       if (action === 'list') return { teachers: teachers().map(shown).sort((a, b) => a.email.localeCompare(b.email, 'cs')) }
-      if (action === 'add') return add(email)
+      if (action === 'requests')
+        return { requests: requests().sort((a, b) => a.added - b.added).map(({ expires, ...request }) => request) }
+      if (action === 'add') return add(email, name)
+      if (action === 'approve') return approve(id)
+      if (action === 'refuse') return refuse(id)
       return action === 'rekey' ? rekey(id) : remove(id)
+    },
+
+    /**
+     * A teacher asks for access; nothing is sent to anybody. The answer is the same whether the address is new, a
+     * teacher, an administrator or waiting already.
+     */
+    async ask({ email: given, name: givenName, ip, admins }) {
+      const { email, error } = checkEmail(given)
+      if (error) return { error }
+      const name = cleanTeacherName(givenName)
+      if (!name) return { error: 'bad-teacher-name' }
+      const from = await hash(`ip:${ip}`)
+      const admin = await listedAdmin(await emailHash(email), admins)
+      // No await from here: requests sent at once must not all pass the limits.
+      const asked = (store.get(`asks:${from}`)?.at ?? []).filter((t) => t > now() - ASK_WINDOW)
+      if (asked.length >= ASKS) return { error: 'too-many' }
+      // Before looking who it is: a full list must not answer a known address differently.
+      const waiting = requests()
+      if (waiting.length >= MAX_REQUESTS) return { error: 'requests-full' }
+      keep(`asks:${from}`, { at: [...asked, now()], expires: now() + ASK_WINDOW })
+      if (!admin && !byEmail(email) && !waiting.some((r) => r.email === email))
+        keep(`request:${newKey().slice(0, 16)}`, { email, name, added: now(), expires: now() + REQUEST_DAYS * 86_400_000 })
+      return { ok: true }
     },
 
     /** `code` is there only for a known address; what the caller answers must not depend on anything else. */

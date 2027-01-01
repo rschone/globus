@@ -17,7 +17,8 @@ Only in `npm run dev`, or in a build with `VITE_LIVE_URL` (the address of the ga
 | `src/quiz/play.js`, `src/quiz/play-live.js` | the running game of the host and of a child |
 | `src/quiz/session.js` | the rules, run by the server ([tasks](tasks.md)) |
 | `src/quiz/reach.js` | `shapesFor`: shapes of globe targets, sent with the set, as the server has no map data |
-| `server/` | Cloudflare Worker with two Durable Objects: `Lobby` (sign-in, wrong PINs) and `Game` (one per PIN) |
+| `server/` | Cloudflare Worker with two Durable Objects: `Lobby` (sign-in, teachers, requests, wrong PINs) and `Game` (one per PIN) |
+| `server/src/mail.js` | the only sender of e-mail (Brevo); logs nothing of address, key or answer |
 
 ## Flow
 
@@ -44,16 +45,29 @@ The way in for grown-ups is "Přihlášení pro učitele", below the sets on the
 - A wrong key, an unknown address and a removed teacher look the same. Wrong keys are limited in 10 minutes to 15 for an address from one IP, 20 for an IP and 50 for an address from everywhere; then `too-many` until 10 minutes after the last counted try.
 - Under `npm run dev` of `server/` the second step is a 6-digit code shown on the screen; without `ADMINS` everybody who signs in is an administrator.
 
+## Asking for access
+
+1. "Požádat o přístup" on the sign-in form: name (2 to 60 characters) and e-mail, no sign-in. The form says what is kept. A slip such as `gmial.com` is offered for correction and may be ignored (`checkEmail`, `suggestEmail` in `protocol.js`; addresses with accents are refused).
+2. The answer is the same for a new address, a teacher, an administrator and one already waiting, so nobody learns who is listed. Nothing is e-mailed at this point. 5 requests an hour from one network, 100 waiting at most.
+3. The administrator sees the number on "Učitelé (n)" and, on that screen, approves or refuses. Refusing deletes the request; so does 30 days without an answer.
+4. Approving makes the teacher and e-mails the key. The key is then not shown. When mail is not set up or sending fails, the teacher is added all the same and the key is shown once. Adding by hand and "Nový klíč" offer the same sending.
+
+The mail is in Czech: from Glóbus, that access is approved, the app's address (`APP_URL`), how to sign in, the key, that it is personal, and what to do when nobody asked. Plain text and simple HTML with every value escaped. One try, 8 s timeout. At most 50 mails in 24 hours, counted in the `Lobby` before sending (a failed one counts); then the key is shown. Setting it up: [deploy](../howto/deploy-the-live-game.md#e-mailing-keys-optional).
+
 ## HTTP
 
 | Call | Answer |
 |---|---|
-| `POST /auth/start {email}` | `{ok, devCode?}`, or `{ok, mode: 'key'}` |
+| `POST /auth/start {email}` | `{ok, mail, devCode?}`, or `{ok, mode: 'key', mail}`; `mail` says only whether keys can be e-mailed |
+| `POST /requests {email, name}`, no sign-in | `{ok: true, mail}`, `bad-email`, `email-accents`, `bad-teacher-name`, `too-many`, `requests-full` |
 | `POST /auth/verify {email, code}` (`code` is the key in key mode) | `{token, expires, role: 'admin'\|'teacher'}` (12 h) |
 | `GET /me` with the token | `{role, email?}` or `login` |
-| `GET /teachers` (administrator, as the three below; else `not-admin`) | `{teachers: [{id, email, added, seen}]}`, times in ms, `seen` null = never |
-| `POST /teachers {email}` | `{teacher, key}`, `exists`, `teachers-full` |
-| `POST /teachers/<id>/key` | `{key}` or `no-teacher` |
+| `GET /teachers` (administrator, as all below up to `/games`; else `not-admin`) | `{teachers: [{id, email, name, added, seen}]}`, times in ms, `seen` null = never, `name` may be null |
+| `POST /teachers {email, name?, send?}` | `{teacher, key}`, `exists`, `teachers-full` |
+| `POST /teachers/<id>/key {send?}` | `{key}` or `no-teacher` |
+| `GET /requests` | `{requests: [{id, email, name, added}]}` |
+| `POST /requests/<id>/approve` | `{teacher, sent, key?, why?}` or `no-request`; `why` is `mail-off`, `mail-limit` or `mail-failed`; `send: true` above answers the same way. A local server adds `devMail` |
+| `DELETE /requests/<id>` | `{ok: true}` or `no-request` |
 | `DELETE /teachers/<id>` | `{ok: true}` or `no-teacher` |
 | `POST /games` with the token, `{set, shapes, options: {speed, seconds}}` | `{pin, hostKey}`; `seconds` null keeps the set's times, 0 takes the limit away |
 | `GET /games/<pin>` | `{open: true}` or `bad-pin` |
@@ -79,12 +93,13 @@ Keys never go in an address. The first message says who it is.
 | Where | What | Until |
 |---|---|---|
 | `Game` | the set, shapes, names, ids, hashed keys, answers, points | "Zavřít hru" or "Zrušit hru", else 24 h after creation |
-| `Lobby` | teachers: e-mail, hash of the key, dates of adding and last sign-in | removed by an administrator |
+| `Lobby` | teachers: e-mail, name (may be missing), hash of the key, dates of adding and last sign-in | removed by an administrator |
+| `Lobby` | requests for access: e-mail, name, date | approved (the name moves to the teacher), refused, or 30 days old |
 | `Lobby` | hashes of codes, tokens, and of addresses and IPs that tried, times of sent codes and wrong keys | codes 10 min, tokens 12 h; an alarm deletes expired rows |
 | teacher's tab, `sessionStorage` | `globus-teacher` (token), `globus-live` (PIN and host key) | the tab is closed |
 | child's tab, `sessionStorage` | `globus-live` (PIN, id, key, name) | leaving the game, or the tab is closed |
 
-Teachers' e-mail addresses are stored readable, as the administrator has to see them; no address is logged. Results are not kept. A deployed server keeps its objects in the EU (`JURISDICTION`) and has Cloudflare's request logs off (`server/wrangler.jsonc`).
+Names and e-mail addresses of teachers and of requests are stored readable, as the administrator has to see them; no address is logged. A mailed key also passes through the mail service, with the address and name. Results are not kept. A deployed server keeps its objects in the EU (`JURISDICTION`) and has Cloudflare's request logs off (`server/wrangler.jsonc`).
 
 ## Tests
 

@@ -2,11 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CODE_TRIES, GAME_HOURS, MAX_PLAYERS, MAX_SHAPE, MAX_TEACHERS, TOKEN_HOURS } from '../src/live/protocol.js'
-import { ADDRESS_TRIES, IP_TRIES, KEY_ALPHABET, PAIR_TRIES, SENDS, adminKey, auth, couldSignIn, signInMode } from '../server/src/auth.js'
+import { CODE_TRIES, GAME_HOURS, MAILS_A_DAY, MAX_PLAYERS, MAX_REQUESTS, MAX_SHAPE, MAX_TEACHERS, REQUEST_DAYS, TOKEN_HOURS } from '../src/live/protocol.js'
+import { ADDRESS_TRIES, IP_TRIES, KEY_ALPHABET, PAIR_TRIES, SENDS, ASKS, adminKey, auth, couldSignIn, signInMode } from '../server/src/auth.js'
 import { refusal } from '../server/deploy.mjs'
+import { BREVO, deliver, mailSetUp, send } from '../server/src/mail.js'
 import { MAX_STRIKES, createGame, prepareGame } from '../server/src/game.js'
-import { bearer, corsHeaders, isLocalHost, readJson } from '../server/src/http.js'
+import { adminRoute, bearer, corsHeaders, isLocalHost, readJson } from '../server/src/http.js'
 import { WRONG_PINS_A_MINUTE, counter, network } from '../server/src/limits.js'
 import { hash, newKey, newPin } from '../server/src/secret.js'
 
@@ -128,7 +129,7 @@ test('an added teacher signs in with the own key, typed any way; only its hash i
   const { teacher, key } = await manage('add', { email: ' Ucitel@Example.com ' })
   assert.match(key, new RegExp(`^([${KEY_ALPHABET}]{4}-){3}[${KEY_ALPHABET}]{4}$`))
   assert.doesNotMatch(KEY_ALPHABET, /[0O1IL]/)
-  assert.deepEqual(teacher, { id: teacher.id, email: 'ucitel@example.com', added: now(), seen: null })
+  assert.deepEqual(teacher, { id: teacher.id, email: 'ucitel@example.com', name: null, added: now(), seen: null })
   assert.deepEqual(Object.keys(store.get(`teacher:${teacher.id}`)).sort(), ['added', 'email', 'key', 'seen'])
   now.pass(5000)
   let token
@@ -289,7 +290,7 @@ const config = readFileSync(new URL('../server/wrangler.jsonc', import.meta.url)
 
 test('the deployment holds our origin, the EU, no logs and no secret', () => {
   const c = JSON.parse(config.replace(/^\s*\/\/.*$/gm, ''))
-  assert.deepEqual(c.vars, { ORIGINS: 'https://rschone.github.io', JURISDICTION: 'eu' })
+  assert.deepEqual(c.vars, { ORIGINS: 'https://rschone.github.io', APP_URL: 'https://rschone.github.io/globus/', JURISDICTION: 'eu' })
   assert.deepEqual([c.workers_dev, c.preview_urls, c.logpush, c.send_metrics], [true, false, false, false])
   assert.deepEqual([c.observability.enabled, c.observability.logs.enabled, c.observability.logs.invocation_logs,
     c.observability.traces.enabled], [false, false, false, false])
@@ -303,6 +304,180 @@ test('no deployment with DEV_LOGIN or an option that could bring it', () => {
     assert.match(refusal(args, env, text), /DEV_LOGIN/)
   for (const args of [['--var', 'X:1'], ['--keep-vars'], ['--env', 'x'], ['--config', 'x']])
     assert.ok(refusal(args, {}, config), args[0])
+})
+
+// ---- asking for access ----
+
+const ask = (a, email, name = 'Jana Nováková', ip = '1') => a.ask({ email, name, ip, admins: live.admins })
+
+test('a request waits with address, name and date; the answer tells nothing about the list', async () => {
+  const { a, store, now, manage } = await school()
+  await manage('add', { email: 'known@example.com' })
+  for (const email of ['new@example.com', 'NEW@example.com ', 'known@example.com', 'boss@example.com'])
+    assert.deepEqual(await ask(a, email), { ok: true }, email)
+  const { requests } = await manage('requests')
+  assert.deepEqual(requests, [{ id: requests[0].id, email: 'new@example.com', name: 'Jana Nováková', added: now() }])
+  assert.ok(!JSON.stringify([...store.map]).includes('ip:1'))
+})
+
+test('a request is refused for a bad address or name; HTML and line breaks do not get through', async () => {
+  const { a, manage } = await school()
+  for (const email of [undefined, '', 'a@b', 'a b@c.cz', '<b>@c.cz', 'a@c.cz\nBcc: x@y.cz', 'a@c.cz,x@y.cz'])
+    assert.deepEqual(await ask(a, email), { error: 'bad-email' }, String(email))
+  assert.deepEqual(await ask(a, 'žofie@c.cz'), { error: 'email-accents' })
+  for (const name of [undefined, '', 'x', ' \u200b ', 'x'.repeat(61), 5])
+    assert.deepEqual(await a.ask({ email: 'a@c.cz', name, ip: '1' }), { error: 'bad-teacher-name' }, String(name))
+  await ask(a, 'a@c.cz', 'Jan\r\nBcc: x@y.cz <img>')
+  assert.equal((await manage('requests')).requests[0].name, 'Jan Bcc: x@y.cz <img>')
+})
+
+test('five requests an hour from one network, a blocked one writes nothing', async () => {
+  const { a, store, now } = await school()
+  for (let n = 0; n < ASKS; n++) assert.deepEqual(await ask(a, `a${n}@example.com`), { ok: true })
+  store.written()
+  assert.deepEqual(await ask(a, 'z@example.com'), { error: 'too-many' })
+  assert.deepEqual(store.written(), [])
+  assert.deepEqual(await ask(a, 'z@example.com', 'Zed', '2'), { ok: true })
+  now.pass(3_600_000)
+  assert.deepEqual(await ask(a, 'z@example.com'), { ok: true })
+})
+
+test('a hundred wait at most, the same answer then for anybody; after 30 days they are deleted', async () => {
+  const { a, store, now, manage } = await school()
+  await manage('add', { email: 'known@example.com' })
+  const all = await Promise.all(Array.from({ length: 200 }, (_, n) => ask(a, `a${n}@example.com`, 'Jana', `n${n}`)))
+  assert.equal(all.filter((r) => r.ok).length, MAX_REQUESTS)
+  for (const email of ['more@example.com', 'known@example.com', 'a1@example.com'])
+    assert.deepEqual(await ask(a, email, 'Jana', 'x'), { error: 'requests-full' })
+  now.pass(REQUEST_DAYS * 86_400_000)
+  a.sweep()
+  assert.deepEqual([...store.map.keys()].filter((k) => k.startsWith('request:') || k.startsWith('asks:')), [])
+  assert.deepEqual(await ask(a, 'more@example.com'), { ok: true })
+})
+
+test('approving makes the teacher with the name, once; refusing deletes; only an administrator decides', async () => {
+  const { a, store, manage } = await school()
+  await ask(a, 'a@example.com')
+  await ask(a, 'b@example.com', 'Bob')
+  const [first, second] = (await manage('requests')).requests
+  const both = await Promise.all([manage('approve', { id: first.id }), manage('approve', { id: first.id })])
+  const made = both.find((r) => r.key)
+  assert.deepEqual(both.filter((r) => r !== made), [{ error: 'no-request' }])
+  assert.deepEqual([made.teacher.name, made.teacher.email], ['Jana Nováková', 'a@example.com'])
+  const { token } = await byKey(a, 'a@example.com', made.key)
+  assert.equal((await manage('list')).teachers[0].name, 'Jana Nováková')
+  for (const action of ['requests', 'approve', 'refuse']) {
+    assert.deepEqual(await manage(action, { id: second.id }, token), { error: 'not-admin' })
+    assert.deepEqual(await a.manage({ ...live, action, id: second.id }), { error: 'login' })
+  }
+  assert.deepEqual(await manage('refuse', { id: second.id }), { ok: true })
+  for (const action of ['approve', 'refuse']) assert.deepEqual(await manage(action, { id: second.id }), { error: 'no-request' })
+  assert.ok(!JSON.stringify([...store.map]).includes('Bob'))
+})
+
+test('adding by hand takes the request away; a name is optional and old records have none', async () => {
+  const { a, store, manage } = await school()
+  await ask(a, 'a@example.com')
+  const { id } = (await manage('requests')).requests[0]
+  await manage('add', { email: 'a@example.com' })
+  assert.deepEqual([(await manage('requests')).requests, await manage('approve', { id })], [[], { error: 'no-request' }])
+  assert.equal((await manage('add', { email: 'c@example.com', name: 'Cyril' })).teacher.name, 'Cyril')
+  assert.deepEqual(await manage('add', { email: 'd@example.com', name: 'x' }), { error: 'bad-teacher-name' })
+  store.put('teacher:old', { email: 'old..x@example.com', key: 'h', added: 1, seen: null })
+  assert.equal((await manage('list')).teachers.find((t) => t.id === 'old').name, null)
+  assert.equal((await manage('rekey', { id: 'old' })).email, 'old..x@example.com')
+})
+
+// ---- the mail ----
+
+const free = () => true
+const mailEnv = { MAIL_KEY: 'brevo-secret', MAIL_FROM: 'globus@example.com', APP_URL: 'https://app.example.com/' }
+const letter = { to: 'a@example.com', name: '<img src=x> "Jana"', key: 'ABCD-EFGH' }
+
+async function quiet(run) {
+  const logged = []
+  const { log, error } = console
+  console.log = console.error = (...args) => logged.push(args.join(' '))
+  try { return [await run(), logged.join('\n')] } finally { Object.assign(console, { log, error }) }
+}
+
+test('the mail goes to Brevo once, escaped, with the key and the address of the app', async () => {
+  const calls = []
+  const fetch = async (url, init) => { calls.push([url, init]); return new Response('{}', { status: 201 }) }
+  assert.deepEqual(await send(mailEnv, letter, { fetch, reserve: free }), { ok: true })
+  const [[url, init]] = calls
+  const body = JSON.parse(init.body)
+  assert.deepEqual([url, calls.length, init.method, init.headers['api-key']], [BREVO, 1, 'POST', 'brevo-secret'])
+  assert.deepEqual([body.sender.email, body.to], ['globus@example.com', [{ email: 'a@example.com', name: letter.name }]])
+  for (const text of ['ABCD-EFGH', 'https://app.example.com/']) {
+    assert.ok(body.textContent.includes(text))
+    assert.ok(body.htmlContent.includes(text))
+  }
+  assert.ok(!body.htmlContent.includes('<img') && !body.htmlContent.includes('<a ') && body.htmlContent.includes('&#60;img'))
+  assert.deepEqual(Object.keys(body).sort(), ['htmlContent', 'sender', 'subject', 'textContent', 'to'])
+})
+
+test('a provider that refuses, breaks or never answers fails without a word about the address or key', async () => {
+  const never = (url, { signal }) => new Promise((_, reject) => {
+    const wait = setTimeout(() => reject(new Error('no timeout')), 2000)
+    signal.addEventListener('abort', () => { clearTimeout(wait); reject(signal.reason) })
+  })
+  const answering = (status) => async () => new Response('bad a@example.com ABCD-EFGH', { status })
+  for (const fetch of [answering(401), answering(429), answering(500), async () => { throw new TypeError('a@example.com') }, never]) {
+    const [out, logged] = await quiet(() => send(mailEnv, letter, { fetch, timeout: 20, reserve: free }))
+    assert.deepEqual(out, { ok: false, why: 'mail-failed' })
+    assert.doesNotMatch(logged, /example|ABCD|brevo-secret/)
+  }
+})
+
+test('without both secrets mail is not set up; locally a fake stands in and nothing is sent', async () => {
+  const fetch = () => assert.fail('sent')
+  for (const env of [{}, { MAIL_KEY: 'k' }, { MAIL_FROM: 'a@example.com' }]) {
+    assert.equal(mailSetUp(env, false), false)
+    assert.deepEqual(await send(env, letter, { fetch }), { ok: false, why: 'mail-off' })
+  }
+  const [out, logged] = await quiet(() => send(mailEnv, letter, { local: true, fetch, reserve: free }))
+  assert.ok(out.ok && out.devMail.includes('ABCD-EFGH'))
+  assert.doesNotMatch(logged, /example|ABCD/)
+  assert.deepEqual((await quiet(() => send({ DEV_MAIL: 'fail' }, letter, { local: true, fetch, reserve: free })))[0], { ok: false, why: 'mail-failed' })
+  assert.equal(mailSetUp({ DEV_MAIL: 'off' }, true), false)
+})
+
+test('a key that was sent is not shown; one that did not go is', async () => {
+  const teacher = { id: 't', email: 'a@example.com', name: 'Jana' }
+  const fetch = async () => new Response('', { status: 201 })
+  assert.deepEqual(await deliver(mailEnv, { teacher, key: 'K' }, { fetch, reserve: free }), { teacher, sent: true })
+  assert.deepEqual(await deliver({}, { teacher, key: 'K' }), { teacher, sent: false, key: 'K', why: 'mail-off' })
+  assert.deepEqual(await deliver(mailEnv, { email: 'a@example.com', key: 'K' }, { fetch, reserve: free }), { sent: true })
+})
+
+test('at most 50 e-mails in 24 hours, also when asked at once and after a restart', async () => {
+  const now = clock()
+  const store = memory()
+  let sent = 0
+  const fetch = async () => { sent++; return new Response('', { status: 201 }) }
+  const a = auth(store, now)
+  const out = await Promise.all(Array.from({ length: MAILS_A_DAY + 5 },
+    () => send(mailEnv, letter, { fetch, reserve: async () => a.mailSlot() })))
+  assert.deepEqual([sent, out.filter((o) => o.why === 'mail-limit').length], [MAILS_A_DAY, 5])
+  const again = auth(store, now)
+  again.sweep()
+  const teacher = { id: 't', email: 'a@example.com' }
+  assert.deepEqual(await deliver(mailEnv, { teacher, key: 'K' }, { fetch, reserve: () => again.mailSlot() }),
+    { teacher, sent: false, key: 'K', why: 'mail-limit' })
+  assert.deepEqual(await send(mailEnv, letter, { fetch }), { ok: false, why: 'mail-limit' })
+  assert.deepEqual(await send({}, letter, { fetch, reserve: () => assert.fail('counted') }), { ok: false, why: 'mail-off' })
+  now.pass(86_400_000)
+  assert.equal(again.mailSlot(), true)
+})
+
+test('the calls of an administrator', () => {
+  assert.deepEqual(adminRoute('POST', '/requests/abc/approve'), { action: 'approve', id: 'abc' })
+  assert.deepEqual(adminRoute('DELETE', '/requests/abc'), { action: 'refuse', id: 'abc' })
+  assert.deepEqual(adminRoute('GET', '/requests'), { action: 'requests', id: undefined })
+  assert.deepEqual(adminRoute('POST', '/teachers/a_b-1/key'), { action: 'rekey', id: 'a_b-1' })
+  for (const [m, p] of [['POST', '/requests'], ['GET', '/requests/abc'], ['PUT', '/teachers'], ['DELETE', '/teachers']])
+    assert.equal(adminRoute(m, p), null, `${m} ${p}`)
 })
 
 // ---- HTTP helpers ----

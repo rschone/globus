@@ -6,7 +6,7 @@ import { readHash } from '../quiz/codec.js'
 import { mountPlay } from '../quiz/play.js'
 import { shapesFor } from '../quiz/reach.js'
 import { api, connect, forget, saved } from './client.js'
-import { CODE_LENGTH, ERRORS, NAME_MAX, PIN_LENGTH, cleanName, isPin } from './protocol.js'
+import { CODE_LENGTH, ERRORS, NAME_MAX, PIN_LENGTH, REQUEST_DAYS, TEACHER_NAME_MAX, checkEmail, cleanName, cleanTeacherName, isPin, suggestEmail } from './protocol.js'
 import './ui.css'
 
 const base = () => (import.meta.env.VITE_LIVE_URL || `http://${location.hostname}:8787`).replace(/\/+$/, '')
@@ -129,7 +129,50 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
         if (mode === 'key') return keyStep(mail)
         codeStep(mail, devCode)
       }, (code) => emailStep(said(code), input.value), row, main('Pokračovat')),
+      h('p', { className: 'hint' }, 'Učíte a přístup ještě nemáte?'),
+      h('button', { type: 'button', className: 'wide', textContent: 'Požádat o přístup', onclick: () => askStep({ email: input.value.trim() }) }),
     ], { first: 'input', join: true })
+  }
+
+  function askStep({ note = '', name = '', email = '' } = {}) {
+    const [nameRow, who] = field('Jméno a příjmení', { id: 'ask-name', autocomplete: 'name', maxLength: TEACHER_NAME_MAX, value: name })
+    const [mailRow, input] = field('E-mail', { id: 'ask-email', type: 'email', autocomplete: 'email', value: email })
+    // A slip after the @ is offered, never forced.
+    const hint = h('p', { className: 'hint', role: 'status' })
+    const offer = () => {
+      const better = suggestEmail(input.value)
+      hint.replaceChildren(...(better
+        ? ['Nemyslíte ', h('button', { type: 'button', className: 'live-meant', textContent: better, 'data-key': 'meant', onclick: () => { input.value = better; offer(); input.focus() } }), '?']
+        : []))
+    }
+    input.addEventListener('change', offer)
+    input.addEventListener('blur', offer)
+    offer()
+    const typed = () => ({ name: who.value, email: input.value })
+    show([
+      back('Přihlášení', () => emailStep('', input.value.trim())),
+      heading('Žádost o přístup'),
+      alert(note),
+      form(async () => {
+        const called = cleanTeacherName(who.value)
+        if (!called) return askStep({ ...typed(), note: ERRORS['bad-teacher-name'] })
+        const { email: mail, error } = checkEmail(input.value)
+        if (error) return askStep({ ...typed(), note: ERRORS[error] })
+        const sent = await server.askAccess(mail, called)
+        asked(sent.mail)
+      }, (code) => askStep({ ...typed(), note: said(code) }),
+      nameRow, mailRow, hint,
+      h('p', { className: 'hint' }, `Uloží se jméno, e-mail a datum žádosti a uvidí je jen správce. Neschválená žádost se do ${REQUEST_DAYS} dnů smaže.`),
+      main('Odeslat žádost')),
+    ], { first: 'input', join: true })
+  }
+
+  function asked(mail) {
+    show([
+      heading('Žádost je odeslaná'),
+      h('p', { role: 'status' }, mail ? 'Až ji správce schválí, přijde klíč na e-mail.' : 'Až ji správce schválí, správce předá klíč.'),
+      h('button', { type: 'button', className: 'main wide', textContent: set ? 'Zpět na sadu' : 'Zpět na Úlohy', onclick: done }),
+    ], { join: true })
   }
 
   function codeStep(mail, devCode, note = '') {
@@ -180,10 +223,10 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
   }
 
   /** `asking` is the row whose button waits to be confirmed. */
-  async function teachersStep({ list, note = '', typed = '', asking = null } = {}) {
+  async function teachersStep({ list, waiting, note = '', news = '', mailText = '', typed = {}, asking = null } = {}) {
     if (!list) {
       show([leaving(), heading('Učitelé'), h('p', { role: 'status' }, 'Načítám…')], { join: true })
-      try { list = await server.teachers() } catch (e) {
+      try { [list, waiting] = await Promise.all([server.teachers(), server.requests()]) } catch (e) {
         if (dead) return
         return refused(e.code, (text) => show([
           leaving(), heading('Učitelé'), alert(text),
@@ -192,8 +235,11 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
       }
       if (dead) return
     }
-    const redraw = (more) => teachersStep({ list, typed: input.value, ...more })
-    const [row, input] = field('E-mail učitele', { id: 'live-teacher', type: 'email', value: typed })
+    const mail = server.mail()
+    const redraw = (more) => teachersStep({ list, waiting, news, mailText, typed: { email: input.value, name: who.value, send: send.checked }, ...more })
+    const [row, input] = field('E-mail učitele', { id: 'live-teacher', type: 'email', value: typed.email ?? '' })
+    const [nameRow, who] = field('Jméno (nemusí být)', { id: 'live-teacher-name', maxLength: TEACHER_NAME_MAX, value: typed.name ?? '' })
+    const send = h('input', { type: 'checkbox', checked: mail && (typed.send ?? true), 'data-key': 'live-send' })
     let busy = false
     const act = async (call) => {
       if (busy) return
@@ -202,48 +248,97 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
         if (!dead) refused(e.code, (text) => teachersStep({ note: text }))
       }
     }
-    const button = (text, teacher, onclick, props = {}) => h('button', { type: 'button', textContent: text, 'aria-label': `${text}: ${teacher.email}`, 'data-key': `${text}-${teacher.id}`, onclick, ...props })
+    const button = (text, item, onclick, props = {}) => h('button', { type: 'button', textContent: text, 'aria-label': `${text}: ${item.email}`, 'data-key': `${text}-${item.id}`, onclick, ...props })
+    const no = (item) => button('Ne', item, () => redraw({ asking: null }))
+    const confirm = (text, ...buttons) => h('div', { className: 'buttons', role: 'alert' }, h('span', {}, text), ...buttons)
+
+    const request = (r) => h('li', {},
+      h('b', {}, r.name), h('span', {}, r.email), h('small', {}, `Požádáno ${day(r.added)}`),
+      asking?.id === r.id
+        ? confirm('Zamítnout žádost? Údaje se smažou.',
+          button('Ano, zamítnout', r, () => act(async () => {
+            await server.refuse(r.id)
+            if (!dead) teachersStep({ list, waiting: waiting.filter((x) => x.id !== r.id), news: 'Žádost je zamítnutá.' })
+          }), { className: 'danger' }),
+          no(r))
+        : h('div', { className: 'buttons' },
+          button('Schválit', r, () => act(async () => {
+            const out = await server.approve(r.id)
+            if (!dead) delivered(out, out.teacher.email, byAddress([...list, out.teacher]), waiting.filter((x) => x.id !== r.id))
+          }), { className: 'main' }),
+          button('Zamítnout', r, () => redraw({ asking: { id: r.id } }))))
+
+    const renew = (t, byMail) => act(async () => {
+      const out = await server.renewKey(t.id, { send: byMail })
+      if (!dead) delivered(out, t.email, list, waiting)
+    })
     const line = (t) => {
       const ask = asking?.id === t.id && asking.what
       return h('li', {},
-        h('b', {}, t.email),
+        t.name && h('b', {}, t.name), h(t.name ? 'span' : 'b', {}, t.email),
         h('small', {}, `Přidáno ${day(t.added)} · ${t.seen ? `naposledy přihlášení ${day(t.seen)}` : 'zatím bez přihlášení'}`),
-        ask
-          ? h('div', { className: 'buttons', role: 'alert' },
-            h('span', {}, ask === 'remove' ? 'Odebrat? Hry pak nepůjde zakládat.' : 'Vytvořit nový klíč? Ten starý přestane platit.'),
-            ask === 'remove'
-              ? button('Ano, odebrat', t, () => act(async () => {
-                await server.removeTeacher(t.id)
-                if (!dead) teachersStep({ list: list.filter((x) => x.id !== t.id) })
-              }), { className: 'danger' })
-              : button('Ano, nový klíč', t, () => act(async () => {
-                const { key } = await server.renewKey(t.id)
-                if (!dead) keyShown(t.email, key, list)
-              }), { className: 'main' }),
-            button('Ne', t, () => redraw()))
-          : h('div', { className: 'buttons' },
+        !ask
+          ? h('div', { className: 'buttons' },
             button('Nový klíč', t, () => redraw({ asking: { id: t.id, what: 'key' } })),
-            button('Odebrat', t, () => redraw({ asking: { id: t.id, what: 'remove' } }))))
+            button('Odebrat', t, () => redraw({ asking: { id: t.id, what: 'remove' } })))
+          : ask === 'remove'
+            ? confirm('Odebrat? Hry pak nepůjde zakládat.',
+              button('Ano, odebrat', t, () => act(async () => {
+                await server.removeTeacher(t.id)
+                if (!dead) teachersStep({ list: list.filter((x) => x.id !== t.id), waiting })
+              }), { className: 'danger' }),
+              no(t))
+            : confirm('Vytvořit nový klíč? Ten starý přestane platit.',
+              mail && button('Ano, poslat e-mailem', t, () => renew(t, true), { className: 'main' }),
+              button(mail ? 'Ano, ukázat klíč' : 'Ano, nový klíč', t, () => renew(t, false), { className: mail ? '' : 'main' }),
+              no(t)))
     }
     show([
       leaving(),
       heading('Učitelé'),
       alert(note),
+      news && h('p', { className: 'live-news', role: 'status' }, news),
+      mailText && trialMail(mailText),
+      waiting.length > 0 && h('h4', {}, `Čekající žádosti (${waiting.length})`),
+      waiting.length > 0 && h('ul', { className: 'live-teachers', 'aria-label': 'Čekající žádosti' }, ...waiting.map(request)),
+      h('h4', {}, 'Přidat učitele'),
       form(async () => {
-        const mail = input.value.trim()
-        if (!/^\S+@\S+\.\S+$/.test(mail)) return redraw({ note: ERRORS['bad-email'] })
-        const { teacher, key } = await server.addTeacher(mail)
-        if (!dead) keyShown(teacher.email, key, [...list, teacher].sort((x, y) => x.email.localeCompare(y.email, 'cs')))
-      }, (code) => refused(code, (text) => redraw({ note: text })), row, main('Přidat učitele')),
+        const address = input.value.trim()
+        const { error } = checkEmail(address)
+        if (error) return redraw({ note: ERRORS[error] })
+        const name = who.value.trim()
+        if (name && !cleanTeacherName(name)) return redraw({ note: ERRORS['bad-teacher-name'] })
+        const out = await server.addTeacher(address, { name, send: send.checked })
+        if (!dead) delivered(out, out.teacher.email, byAddress([...list, out.teacher]), waiting.filter((x) => x.email !== out.teacher.email))
+      }, (code) => refused(code, (text) => redraw({ note: text })),
+      row, nameRow, mail && h('label', { className: 'live-check' }, send, ' Poslat klíč e-mailem'), main('Přidat učitele')),
+      h('h4', {}, 'Seznam učitelů'),
       list.length
         ? h('ul', { className: 'live-teachers', 'aria-label': 'Učitelé v seznamu' }, ...list.map(line))
         : h('p', { className: 'hint' }, 'V seznamu zatím nikdo není.'),
     ], { join: true })
     if (asking) box.querySelector(`[data-key="Ne-${CSS.escape(asking.id)}"]`)?.focus()
+    if (news) box.closest('#panel').scrollTop = 0
+  }
+
+  const byAddress = (teachers) => teachers.sort((a, b) => a.email.localeCompare(b.email, 'cs'))
+  /** Only a server on a developer's machine gives the text of the mail it did not send. */
+  const trialMail = (text) => h('div', { className: 'field' },
+    h('p', { className: 'warning' }, 'Zkušební provoz: e-mail se neposílá. Takhle by vypadal:'),
+    h('textarea', { readOnly: true, rows: 9, value: text, 'aria-label': 'Text e-mailu' }))
+
+  /** After a new key: it either went by e-mail, or is shown here. */
+  function delivered(out, mail, list, waiting) {
+    if (out.sent) return teachersStep({ list, waiting, news: `Klíč odešel na ${mail}.`, mailText: out.devMail })
+    if (out.key === undefined) return teachersStep()
+    const why = out.why === 'mail-failed' ? 'E-mail se nepodařilo odeslat. Klíč je potřeba předat jinak.'
+      : out.why === 'mail-limit' ? `${ERRORS['mail-limit']} Klíč je potřeba předat jinak.`
+      : out.why === 'mail-off' ? 'Posílání e-mailů není nastavené. Klíč je potřeba předat jinak.' : ''
+    keyShown(mail, out.key, list, waiting, why)
   }
 
   /** The only time a key can be seen. */
-  function keyShown(mail, raw, list) {
+  function keyShown(mail, raw, list, waiting, why) {
     const key = grouped(raw)
     const address = location.origin + location.pathname.replace(/index\.html$/, '')
     const text = `Glóbus: přihlášení pro učitele\n\n1. Otevřít ${address}\n2. Záložka Úlohy, úplně dole „Přihlášení pro učitele“.\n3. E-mail: ${mail}\n4. Klíč: ${key}\n\nKlíč je osobní, nepředávat ho dál.`
@@ -257,6 +352,7 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
     }
     show([
       heading('Nový klíč'),
+      alert(why),
       h('p', {}, mail),
       h('p', { className: 'live-secret' }, ...key.split('-').map((part) => h('span', {}, part))),
       h('p', { className: 'warning' }, 'Klíč se ukazuje jen teď. Předat ho jen tomuto učiteli, ne do společné zprávy.'),
@@ -264,7 +360,7 @@ export function mountLive(root, app, { flow, set, pin, onOpen, onExit }) {
       message,
       h('button', { type: 'button', className: 'wide', textContent: 'Zkopírovat celou zprávu', onclick: () => copy(text, 'Zpráva je zkopírovaná.') }),
       said,
-      h('button', { type: 'button', className: 'main wide', textContent: 'Hotovo', onclick: () => teachersStep({ list }) }),
+      h('button', { type: 'button', className: 'main wide', textContent: 'Hotovo', onclick: () => teachersStep({ list, waiting }) }),
     ], { join: true })
   }
 

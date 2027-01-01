@@ -26,9 +26,9 @@ Decided:
 
 Open:
 
-- A service that sends the e-mails with the code.
+- E-mailing keys: built for Brevo, never tried against the real service. An own domain or a plain mailbox address as the sender is not decided.
 - A data processing agreement.
-- What teachers are told about their stored e-mail address.
+- What teachers are told about their stored name and e-mail address, beyond the one sentence on the request form.
 - A try in a real school network.
 
 ## Before the first showing

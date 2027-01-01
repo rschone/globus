@@ -18,6 +18,15 @@ Set with `wrangler secret put`, which asks for the value. Never write them to a 
 | `ADMINS` | e-mail addresses of the administrators, separated by commas |
 | `ADMIN_KEY` | their key, at least 12 characters, random. Shorter counts as not set |
 
+### E-mailing keys (optional)
+
+| Secret | Value |
+|---|---|
+| `MAIL_KEY` | API key of the Brevo account |
+| `MAIL_FROM` | a sender address verified in that account: one at an own domain, or a plain mailbox address. Which of the two is not decided |
+
+Without both, nothing is sent and the administrator is shown each key to hand over. In the Brevo account switch click and open tracking off before the first mail: the server does not ask for it, the account may add it by itself. The address of the app written into the mail is `APP_URL` in `server/wrangler.jsonc`. **Sending has never been tried against the real service**: after setting the secrets, add yourself as a teacher with "Poslat klíč e-mailem" and check that the mail arrives, also in spam, and that the key signs in.
+
 Teachers are not secrets: an administrator adds them in the app, each with an own key ([live game](../features/live.md#who-may-host)).
 
 `ORIGINS` and `JURISDICTION` are plain values in `server/wrangler.jsonc`. `DEV_LOGIN` must never be set; `npm run deploy` refuses it.
@@ -32,7 +41,8 @@ All in `server/` unless said otherwise.
 4. `node check-deployed.mjs <address>`: every line must say `ok`.
 5. `gh variable set LIVE_URL -R rschone/globus --body <address>`.
 6. Push and publish the app ([publish](publish.md)).
-7. On the published page: sign in as administrator, add a teacher, sign in with that key elsewhere, create a game, join from two devices, play it, close it.
+7. To e-mail keys: `npx wrangler secret put MAIL_KEY`, then `npx wrangler secret put MAIL_FROM` ([above](#e-mailing-keys-optional)).
+8. On the published page: sign in as administrator, add a teacher, sign in with that key elsewhere, create a game, join from two devices, play it, close it.
 
 ## From the shared key to own keys
 
@@ -45,8 +55,9 @@ Once, for a server that still has `TEACHERS` and `TEACHER_KEY`. The order matter
 
 ## Changes
 
-- Teachers: in the app, "Učitelé". A lost or leaked key: "Nový klíč".
+- Teachers and requests for access: in the app, "Učitelé". A lost or leaked key: "Nový klíč".
 - The administrator's key leaked: put `ADMIN_KEY` again. This ends the administrators' sign-ins.
+- Stop e-mailing keys: `npx wrangler secret delete MAIL_KEY`.
 - A new version of the server: `npm run deploy`, then `check-deployed.mjs`.
 
 ## Switch the game off

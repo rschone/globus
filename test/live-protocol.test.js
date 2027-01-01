@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ERRORS, MAX_MESSAGE, NAME_MAX, allowed, cleanName, isPin, parseMessage, uniqueName } from '../src/live/protocol.js'
+import {
+  ERRORS, MAX_MESSAGE, NAME_MAX, allowed, checkEmail, cleanName, cleanTeacherName, isPin, parseMessage, suggestEmail, uniqueName,
+} from '../src/live/protocol.js'
 
 test('a PIN is six digits and does not start with 0', () => {
   assert.ok(isPin('100000'))
@@ -78,4 +80,27 @@ test('error texts have no em dash', () => {
 
 test('the errors of the teachers list have their words', () => {
   for (const code of ['not-admin', 'exists', 'teachers-full', 'no-teacher']) assert.ok(ERRORS[code], code)
+})
+
+test('the format of an e-mail address', () => {
+  for (const [given, email] of [['a@b.cz', 'a@b.cz'], [' Jana.Novakova+skola@ZS-Praha.edu.cz ', 'jana.novakova+skola@zs-praha.edu.cz']])
+    assert.deepEqual(checkEmail(given), { email })
+  for (const given of [undefined, 5, '', 'a', 'a@b', '@b.cz', 'a@', 'a@@b.cz', 'a@b@c.cz', 'a b@c.cz', 'a@b .cz', 'a\u0000@b.cz',
+    '.a@b.cz', 'a.@b.cz', 'a..b@c.cz', 'a@.b.cz', 'a@b.cz.', 'a@b..cz', 'a@-b.cz', 'a@b-.cz', 'a@b_c.cz', 'a@b.c', 'a@b.c1',
+    'a<b>@c.cz', '"a"@c.cz', `${'x'.repeat(65)}@b.cz`, `a@${`${'x'.repeat(60)}.`.repeat(5)}cz`])
+    assert.deepEqual(checkEmail(given), { error: 'bad-email' }, String(given))
+  for (const given of ['žofie@b.cz', 'a@háček.cz', 'jiři@seznam.cz']) assert.deepEqual(checkEmail(given), { error: 'email-accents' })
+})
+
+test('a hint for a common slip after the @', () => {
+  for (const [given, meant] of [['a@gmial.com', 'a@gmail.com'], ['a@gmail.cz', 'a@gmail.com'], ['a@seznam.cy', 'a@seznam.cz'], ['A@Seznma.cz', 'a@seznam.cz']])
+    assert.equal(suggestEmail(given), meant)
+  for (const given of ['a@gmail.com', 'a@seznam.cz', 'a@zs.cz', 'nonsense']) assert.equal(suggestEmail(given), null)
+})
+
+test('the name a teacher asks with, and the words for the new errors', () => {
+  assert.equal(cleanTeacherName('  Mgr.  Jana\nNováková '), 'Mgr. Jana Nováková')
+  for (const name of ['J', '', 'x'.repeat(61), 5]) assert.equal(cleanTeacherName(name), null)
+  assert.equal(cleanName('x'.repeat(21)), null)
+  for (const code of ['email-accents', 'bad-teacher-name', 'requests-full', 'no-request', 'mail-failed']) assert.ok(ERRORS[code], code)
 })
