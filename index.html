@@ -10,6 +10,7 @@
     <main id="stage">
       <div id="labels" aria-hidden="true"></div>
       <p id="status" role="status">Načítám glóbus…</p>
+      <div id="mapbar" hidden></div>
       <div id="view">
         <button type="button" id="in" aria-label="Přiblížit">+</button>
         <button type="button" id="out" aria-label="Oddálit">−</button>
@@ -18,11 +19,19 @@
       <div id="rose"></div>
       <div id="scale" hidden></div>
       <output id="cursor"></output>
+      <p id="turn-hint" hidden></p>
       <details id="legend" open></details>
     </main>
     <aside id="panel">
-      <h1>Glóbus</h1>
-      <button type="button" id="map-open" popovertarget="maps" aria-label="Vybrat mapu"></button>
+      <header id="head">
+        <h1>Glóbus</h1>
+        <div id="text-size" role="group" aria-label="Velikost písma">
+          <button type="button" data-size="1" aria-label="Běžné písmo" title="Běžné písmo">A</button>
+          <button type="button" data-size="1.15" aria-label="Větší písmo" title="Větší písmo">A</button>
+          <button type="button" data-size="1.3" aria-label="Největší písmo" title="Největší písmo">A</button>
+        </div>
+        <button type="button" id="map-open" popovertarget="maps" aria-label="Vybrat mapu"></button>
+      </header>
       <div id="maps" popover role="radiogroup" aria-label="Mapa"></div>
       <div class="toggles">
         <label class="check"><input type="checkbox" id="names" checked> Názvy</label>

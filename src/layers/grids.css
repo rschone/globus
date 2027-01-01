@@ -1,5 +1,5 @@
-.months { display: grid; grid-template-columns: 1fr 1fr; background: var(--tint); border-radius: 9px; padding: 3px; margin-top: 9px; }
+.months { display: grid; grid-template-columns: 1fr 1fr; background: #fff; border-radius: 9px; padding: 3px; box-shadow: 0 1px 6px #14263d33; font-size: .92rem; }
 .months input { position: absolute; opacity: 0; pointer-events: none; }
-.months span { display: block; text-align: center; padding: 5px; border-radius: 7px; font-weight: 700; }
+.months span { display: grid; place-items: center; min-height: 2.3rem; padding: 0 12px; border-radius: 7px; font-weight: 700; }
 .months :checked + span { background: var(--ink); color: #fff; }
 .months :focus-visible + span { outline: 3px solid var(--sun); outline-offset: 2px; }

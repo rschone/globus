@@ -85,13 +85,26 @@ export const temperature = {
   draw: (ctx, W, H, data) => paint(ctx, W, H, data, month),
   labels: () => cityValues(([january, july]) => degrees(month === 'january' ? january : july)),
   text: 'Průměrná teplota vzduchu za celý měsíc, ve dne i v noci. Přepni měsíc a sleduj, jak se teplo stěhuje mezi polokoulemi. Jsou to průměry z let 1961–1990, dnes je tepleji.',
-  legend: () => `<div class="months" role="radiogroup" aria-label="Měsíc">${Object.entries(MONTHS).map(([id, name]) => `<label><input type="radio" name="month" value="${id}" ${id === month ? 'checked' : ''}><span>${name}</span></label>`).join('')}</div>${columns(TEMPERATURE, 'bez údajů')}`,
-  mount(app, el) {
-    for (const r of el.querySelectorAll('[name=month]')) r.onchange = async () => {
+  legend: () => columns(TEMPERATURE, 'bez údajů'),
+  // On the stage and not in the legend, which starts folded on small screens.
+  mount(app) {
+    const bar = app.globe.stage.querySelector('#mapbar')
+    bar.className = 'months'
+    bar.setAttribute('role', 'radiogroup')
+    bar.setAttribute('aria-label', 'Měsíc')
+    bar.innerHTML = Object.entries(MONTHS).map(([id, name]) => `<label><input type="radio" name="month" value="${id}" ${id === month ? 'checked' : ''}><span>${name}</span></label>`).join('')
+    for (const r of bar.querySelectorAll('input')) r.onchange = async () => {
       wanted = r.value
       await app.redraw()
-      for (const other of el.querySelectorAll('[name=month]')) other.checked = other.value === wanted
+      for (const other of bar.querySelectorAll('input')) other.checked = other.value === wanted
     }
+    bar.hidden = false
+  },
+  unmount(app) {
+    const bar = app.globe.stage.querySelector('#mapbar')
+    bar.hidden = true
+    bar.replaceChildren()
+    for (const a of ['class', 'role', 'aria-label']) bar.removeAttribute(a)
   },
 }
 

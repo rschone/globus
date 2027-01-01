@@ -10,12 +10,14 @@ A static page with no backend. All data is files under `public/`, fetched by the
 |---|---|
 | `index.html` | static skeleton: stage, side panel, legend |
 | `src/main.js` | start-up, map switching, tabs, grid, axis, pole labels, view buttons, scale bar, cursor readout |
-| `src/globe.js` | `Globe`: scene, camera, controls, overlays; drawing helpers `line`, `parallel`, `meridian`, `dot`, `arrowHead`, `axis` |
+| `src/globe.js` | `Globe`: scene, camera, controls, overlays; drawing helpers `line`, `parallel`, `meridian`, `dot`, `arrowHead`, `axis`, `areaFill` |
+| `src/areas.js` | shapes of named areas and their geometry ([areas](features/areas.md)). No DOM |
 | `src/detail.js` | `Detail`: sharp patch over the visible part ([globe and zoom](features/globe-and-zoom.md)) |
 | `src/labels.js` | `Labels`: HTML names over the canvas ([labels](features/labels.md)) |
 | `src/about.js` | "O aplikaci" dialog ([about](features/about.md)) |
 | `src/maps.js` | list of maps and `groups`, the themes of the map menu |
 | `src/menu.js` | `mountMenu`: the map button and its popover ([layout](features/layout.md)) |
+| `src/icons.js` | icon and short label of each tab, by tool id |
 | `src/paint.js` | shared canvas drawing: `pathOf`, `water`, `borders`, `kinds`, `towns`, `colorRow` |
 | `src/layers/water.js`, `src/layers/plates.js`, `src/layers/quakes.js`, `src/layers/biomes.js`, `src/layers/grids.js` | maps with their own module; `grids.js` holds temperature, rain and population |
 | `src/layers/quakes-data.js` | earthquakes named on the map |
@@ -28,7 +30,7 @@ A static page with no backend. All data is files under `public/`, fetched by the
 | `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
 
-`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them.
+`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests, as is `src/areas.js` (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them.
 
 ## Start-up (`start` in `src/main.js`)
 
@@ -49,6 +51,7 @@ An error at start lands in `fail`. A map that fails to load shows its own messag
 | `tool` | the open tool |
 | `map` | the shown map |
 | `redraw()` | paints the shown map again after its own control changed what `draw` paints: `load`, `globe.setMap`, fresh labels. The legend and `mount` stay |
+| `reveal(el)` | scrolls the panel, not the page, to show `el`; focus stays ([layout](features/layout.md#showing-answers)) |
 | `openTool(id)` | calls `exit` on the old tool, `enter` on the new one, updates tabs |
 
 ## Coordinates
@@ -93,7 +96,7 @@ Only currents and plate motion are map overlays. Other map content is painted by
 
 ## Module contracts
 
-**Tool** (listed in `tools` in `src/main.js`): `{id, name, mount(el, app), enter(), exit(), click(point)}`. `mount` builds the panel once. `exit` must clear the `tool` overlay and pin. `click` receives every globe click while the tab is open.
+**Tool** (listed in `tools` in `src/main.js`): `{id, name, mount(el, app), enter(), exit(), click(point)}`. `mount` builds the panel once. Each tool also has an entry `{short, icon}` in `src/icons.js`. `exit` must clear the `tool` overlay and pin. `click` receives every globe click while the tab is open.
 
 **Map** (listed in `maps` in `src/maps.js`):
 

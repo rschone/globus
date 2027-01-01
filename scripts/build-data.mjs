@@ -1,5 +1,6 @@
 // Builds compact public/data/*.json from the Natural Earth and timezone-boundary-builder files in raw/.
 import fs from 'node:fs'
+import { thin } from './thin.mjs'
 
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8')).features
 const round = (c, d) => (typeof c[0] === 'number' ? c.map((v) => +v.toFixed(d)) : c.map((x) => round(x, d)))
@@ -47,28 +48,6 @@ write('timezones', [
 // Detail for close zooms, fetched by src/detail.js only when the camera gets near.
 fs.mkdirSync('public/data/detail', { recursive: true })
 
-/** Douglas-Peucker on a ring or line; keeps the ends, so neighbours cut at the same points still meet. */
-function thin(points, tolerance) {
-  const keep = new Uint8Array(points.length)
-  keep[0] = keep[points.length - 1] = 1
-  const stack = [[0, points.length - 1]]
-  while (stack.length) {
-    const [a, b] = stack.pop()
-    const [ax, ay] = points[a]
-    const [dx, dy] = [points[b][0] - ax, points[b][1] - ay]
-    const len = dx * dx + dy * dy
-    let worst = tolerance * tolerance
-    let at = 0
-    for (let i = a + 1; i < b; i++) {
-      const [px, py] = [points[i][0] - ax, points[i][1] - ay]
-      const t = len ? Math.max(0, Math.min(1, (px * dx + py * dy) / len)) : 0
-      const dist = (px - t * dx) ** 2 + (py - t * dy) ** 2
-      if (dist > worst) [worst, at] = [dist, i]
-    }
-    if (at) { keep[at] = 1; stack.push([a, at], [at, b]) }
-  }
-  return points.filter((_, i) => keep[i])
-}
 const thinPolys = (tolerance) => (list) => list.map((poly) => poly.map((ring) => thin(ring, tolerance)).filter((r) => r.length > 3)).filter((p) => p.length)
 
 write('detail/countries', read('raw/ne_10m_admin_0_countries.geojson').map(country(3, thinPolys(0.002))))
@@ -80,3 +59,5 @@ write('detail/timezones', [
   ...read('raw/combined-with-oceans-now.json').filter((f) => f.geometry).map(({ properties: p, geometry }) => ({ tz: p.tzid, polys: thinPolys(0.004)(polys(geometry, 3)) })),
   { tz: 'Etc/GMT+12', polys: [[[[-180, -90], [-172.5, -90], [-172.5, 90], [-180, 90], [-180, -90]]]] },
 ])
+
+await import('./build-river-paths.mjs')

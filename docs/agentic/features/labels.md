@@ -10,8 +10,8 @@ Read names on the globe. More appear when zooming in. The "Názvy" checkbox hide
 
 - Labels are HTML spans over the canvas, placed by `Labels.layout` on every `move`.
 - Map labels come from `map.labels(data)` through `setMap`, sorted by `priority` (higher first), then rank. Earlier ones win a collision.
-- Pinned labels come from `pin(id, list)`. They are placed first, ignore rank and the checkbox, and show even when no free position exists.
-- `avoid(elements)` marks the legend, view buttons and scale bar as taken space. It re-measures through a `ResizeObserver` on them and the stage.
+- Pinned labels come from `pin(id, list)`. They are placed first, ignore rank and the checkbox, and show even when no free position exists, except `quiet` ones (reference names such as "rovník"), which are then left out.
+- `avoid(elements)` marks the legend, view buttons, rose, scale bar, month bar and first-visit hint as taken space. It re-measures through a `ResizeObserver` on them and the stage.
 - `rank` sets the zoom where a label appears (`LIMIT`): 1 always, higher numbers only closer. Ranks 5 and 6 are for close zooms.
 - `later` in `src/maps.js` and `towns` in `src/paint.js` delay cities on maps that are not about them.
 - Labels behind the globe are hidden. Overlapping map labels are dropped.

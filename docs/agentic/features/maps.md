@@ -22,7 +22,7 @@ A control that changes what `draw` paints calls `app.redraw()`. Contract: [archi
 | | Litosférické desky | `plates` | `src/layers/plates.js` | see below |
 | | Zemětřesení a sopky | `quakes` | `src/layers/quakes.js` | see below |
 | Podnebí | Podnebné pásy | `climate` | `src/maps.js` | bands bounded by tropics and polar circles, darker on land |
-| | Teplota | `temperature` | `src/layers/grids.js` | mean of January or July, switched in the legend. City labels carry the value |
+| | Teplota | `temperature` | `src/layers/grids.js` | mean of January or July, switched in a bar on the globe. City labels carry the value |
 | | Srážky | `rain` | `src/layers/grids.js` | yearly total. City labels carry the value |
 | Voda | Oceány a vodstvo | `water` | `src/layers/water.js` | see below |
 | Živá příroda | Přírodní krajiny | `biomes` | `src/layers/biomes.js` | natural vegetation in grouped biomes |
@@ -34,7 +34,7 @@ A control that changes what `draw` paints calls `app.redraw()`. Contract: [archi
 
 ### Water and ocean currents
 
-- Land is flat, sea depth comes from the terrain picture, rivers and lakes are highlighted.
+- Land is flat, sea depth comes from the terrain picture, rivers and lakes are highlighted. Here and on the terrain map, the rivers in `LABELLED` (`src/paint.js`) are drawn whatever their rank, so that no name stands without a line.
 - Controls in the legend (`map.mount`): a checkbox for currents and a select that picks one. The picked current is drawn thicker, the others fade, the globe flies to it and its text appears.
 - Warm currents are solid, cold ones dashed, so colour is not the only cue. The dashes flow, except with reduced motion or a hidden tab.
 - Data: `src/layers/currents.js`. Each has a few control points `[lat, lon]`, smoothed in 3D by `smooth`.
@@ -59,6 +59,7 @@ A control that changes what `draw` paints calls `app.redraw()`. Contract: [archi
 - `data/atlas/*.png` hold one class number per cell. `picture` recolours them in the browser and keeps only the last few, because each takes much memory.
 - `paint` clips the picture to the countries. Cells without data stay grey ("bez údajů").
 - City values come from `data/atlas/cities.json`: the mean of the surrounding grid cell. A city whose neighbouring cells differ too much (mountains) has `null` and shows no number; the limits are in `climate()` of `scripts/build-atlas.py`.
+- The month bar is `#mapbar` on the stage, not in the legend, which starts folded on small screens. `mount` fills it, `unmount` empties and hides it.
 - The chosen month survives map switches. It is drawn only once its picture is loaded; after a failed load the switch goes back.
 - The class bounds are in `scripts/build-atlas.py`, their colours and texts in `src/layers/grids.js`, in the same order. Change both and [rebuild](../howto/rebuild-data.md).
 

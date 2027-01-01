@@ -1,11 +1,14 @@
 import {
-  CanvasTexture, Color, ConeGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera,
+  BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PerspectiveCamera,
   Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { outline, triangulate } from './areas.js'
 import { Detail } from './detail.js'
 import { EARTH_RADIUS, fromXYZ, normLon, toXYZ } from './geo.js'
 
@@ -346,4 +349,27 @@ export function axis(color) {
     m.userData.axis = true
     return m
   })
+}
+
+/** A see-through fill with an outline over whole polygons ([lon, lat]), under lines, dots and labels. */
+export function areaFill(polys, { color = '#d6006e', opacity = 0.18 } = {}) {
+  const at = (lon, lat, r) => toXYZ(lat, lon, r)
+  const lonLat = triangulate(polys)
+  const corners = []
+  for (let i = 0; i < lonLat.length; i += 2) corners.push(...at(lonLat[i], lonLat[i + 1], 1.0004))
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(corners, 3))
+  // Transparent things are drawn after the dots, so the fill must stay depth-tested below them.
+  const fill = new Mesh(geometry, new MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false }))
+  fill.renderOrder = -0.5
+  const ends = outline(polys).flatMap(([a, b]) => [...at(...a, 1.0006), ...at(...b, 1.0006)])
+  const border = (c, linewidth, order) => {
+    const l = new LineSegments2(
+      new LineSegmentsGeometry().setPositions(ends),
+      new LineMaterial({ color: c, linewidth, transparent: true, depthWrite: false }),
+    )
+    l.renderOrder = order
+    return l
+  }
+  return [fill, border('#ffffff', 4.5, 0.5), border(color, 2, 1)]
 }

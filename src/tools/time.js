@@ -77,6 +77,7 @@ export default {
       if (d.pair) { [this.a, this.b] = PAIRS[d.pair].map((n) => this.find(n)); this.place() }
       if (d.when) { this.when = d.when === 'now' ? null : new Date(Date.UTC(new Date().getFullYear(), +d.when, 15, 12)); this.show() }
       if (d.at) { this.when = new Date(+d.at); this.show() }
+      if (d.do !== 'map') app.reveal(this.card)
     }
     ;[this.a, this.b] = PAIRS[0].map((n) => this.find(n))
   },
@@ -113,6 +114,7 @@ export default {
     this.combos[k].close()
     this.aim(k === 'a' ? 'b' : 'a')
     this.place(fly)
+    this.app.reveal(this.card)
   },
   /** After a change of places: inputs, globe, result. */
   place(fly = true) {
@@ -158,10 +160,10 @@ export default {
     ])
 
     const answer = diff ? `${name.b}: o ${duration(diff)} ${diff > 0 ? 'více' : 'méně'} než ${name.a}` : `${name.a} a ${name.b} mají na hodinách stejný čas`
-    this.card.innerHTML = `<div class="faces">${['a', 'b'].map((k) => {
+    this.card.innerHTML = `<p class="answer" aria-live="polite">${answer}</p><div class="faces">${['a', 'b'].map((k) => {
       const up = sunUp(this[k].lat, this[k].lon, date)
       return `<div>${face(minutes(local[k]), up, COLOR[k])}<b>${time(minutes(local[k]))}</b><span>${weekday(local[k])} ${day(local[k])}</span><span>${up ? '☀ Slunce svítí' : '☾ je tma'}</span><span><strong>${name[k]}</strong></span></div>`
-    }).join('')}</div><p class="answer" aria-live="polite">${answer}</p>${this.now.odd ? odd(this.now.odd === 'gap'
+    }).join('')}</div>${this.now.odd ? odd(this.now.odd === 'gap'
       ? 'Čas, který máš zadaný, ten den v místě A vůbec nenastane: při přechodu na letní čas se přeskočí. Počítám s časem po přeskočení.'
       : 'Čas, který máš zadaný, nastane ten den v místě A dvakrát, protože se hodiny vracejí na zimní čas. Počítám s prvním z nich.') : ''}`
     this.steps.innerHTML = [this.chain('a', name, local, date), this.chain('b', name, local, date), this.subtract(diff, name), this.convert(diff, local), this.year(local, name)].map((s) => `<li>${s}</li>`).join('')

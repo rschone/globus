@@ -117,7 +117,8 @@ export class Labels {
             const seen = whole ? b[0] >= 0 && b[2] <= W && b[1] >= 0 && b[3] <= H : b[2] > 0 && b[0] < W && b[3] > 0 && b[1] < H
             const clear = seen && !hits(b, this.blocked, 0, 0) && (pinned || !hits(b, taken, 4, 2))
             // A pin always shows, so it keeps its first position when none is clear.
-            if (pinned && seen) fallback ??= b
+            // Except a reference name, which is better left out than put under a control.
+            if (pinned && seen && l.kind !== 'quiet') fallback ??= b
             if (clear) { box = b; l.last = pos; break }
           }
           if (box) break

@@ -1,12 +1,13 @@
 :root {
   --ink: #14263d; --muted: #4d6078; --line: #c3d0dc; --panel: #fff; --sky: #dbe7ef; --tint: #edf3f7; --sun: #ffb800; --error: #b3121f;
   font: 17px/1.45 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-  font-size: clamp(17px, 8px + min(.625vw, 1vh), 30px);
+  /* --zoom is the text size the pupil chose. */
+  font-size: calc(clamp(17px, 8px + min(.625vw, 1vh), 30px) * var(--zoom, 1));
   color: var(--ink);
 }
 *, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; position: fixed; inset: 0; display: grid; grid-template: minmax(0, 1fr) / 23.5rem minmax(0, 1fr); background: var(--sky); }
+body { margin: 0; position: fixed; inset: 0; display: grid; grid-template: minmax(0, 1fr) / min(23.5rem, 45vw) minmax(0, 1fr); background: var(--sky); }
 h1 { margin: 0; font-size: 2rem; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
 h3 { margin: 0; font-size: 1.05rem; font-weight: 750; line-height: 1.25; text-wrap: balance; }
 p { margin: 0; text-wrap: pretty; }
@@ -15,15 +16,24 @@ button, input, select { font: inherit; color: inherit; }
 button, label, select, summary { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 
-#panel { grid-area: 1 / 1; overflow-y: auto; background: var(--panel); padding: 22px 22px 32px; display: grid; gap: 18px; align-content: start; }
+#panel { grid-area: 1 / 1; overflow-y: auto; background: var(--panel); padding: 22px 22px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
 #stage { grid-area: 1 / 2; position: relative; overflow: hidden; min-height: 0; }
 #stage canvas { position: absolute; inset: 0; display: block; cursor: grab; touch-action: none; }
 #stage canvas:active { cursor: grabbing; }
 #stage canvas:focus-visible { outline-offset: -4px; }
 
+#head { display: grid; grid-template: 'title size' auto 'map map' auto / minmax(0, 1fr) auto; gap: 18px 8px; align-items: center; }
+#head h1 { grid-area: title; }
+#text-size { grid-area: size; display: flex; align-items: stretch; background: var(--tint); border-radius: 9px; padding: 2px; }
+#text-size button { width: 2.1rem; min-height: 2.1rem; border: 0; border-radius: 7px; background: none; font-weight: 750; line-height: 1; }
+#text-size button:nth-child(1) { font-size: .8rem; }
+#text-size button:nth-child(2) { font-size: 1.05rem; }
+#text-size button:nth-child(3) { font-size: 1.35rem; }
+#text-size [aria-pressed=true] { background: var(--ink); color: #fff; }
+
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 8px; font-weight: 750; }
-#map-open { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 8px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; text-align: left; line-height: 1.2; }
+#map-open { grid-area: map; min-width: 0; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 8px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; text-align: left; line-height: 1.2; }
 #map-open::after { content: ''; width: .55rem; height: .55rem; margin: -.3rem .2rem 0 auto; border: solid; border-width: 0 3px 3px 0; rotate: 45deg; flex: none; }
 #map-open:hover { background: #233b5b; }
 #map-open b, #map-open small { display: block; }
@@ -46,11 +56,12 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 750; }
 .check { display: inline-flex; gap: 8px; align-items: center; min-height: 2rem; }
 .check input { width: 19px; height: 19px; margin: 0; accent-color: var(--ink); }
 
-#tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--line); gap: 2px 10px; justify-content: space-between; }
-#tabs button { border: 0; background: none; padding: 8px 0; margin-bottom: -2px; border-bottom: 4px solid transparent; font-weight: 700; font-size: .88rem; line-height: 1.15; text-align: left; color: var(--muted); }
-#tabs button:hover { color: var(--ink); }
+#tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 2px; border-bottom: 2px solid var(--line); }
+#tabs button { display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0; border: 0; background: none; padding: 6px 0 4px; margin-bottom: -2px; border-bottom: 4px solid transparent; font-weight: 700; font-size: min(.78rem, 3.8vw); line-height: 1.15; color: var(--muted); }
+#tabs svg { width: 1.75rem; height: 1.75rem; }
+#tabs button:hover { color: var(--ink); background: var(--tint); }
 #tabs [aria-selected=true] { color: var(--ink); border-color: var(--sun); }
-.tool { display: grid; gap: 14px; }
+.tool { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .hint { color: var(--muted); font-size: .94rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .chips button, .search button { border: 0; border-radius: 8px; padding: 7px 11px; background: var(--tint); font-weight: 600; font-size: .92rem; }
@@ -74,7 +85,7 @@ dd { margin: -8px 0 0; font-weight: 600; }
 .segments span { display: block; text-align: center; padding: 8px; border-radius: 7px; font-weight: 700; color: var(--c); }
 .segments :checked + span { background: var(--c); color: #fff; }
 .segments :focus-visible + span { outline: 3px solid var(--sun); outline-offset: 2px; }
-.field, .search { display: grid; gap: 6px; }
+.field, .search { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .field label, .search > label { font-weight: 700; }
 .degrees { display: flex; align-items: center; gap: 6px; }
 .degrees input { width: 96px; font-size: 1.3rem; font-weight: 700; }
@@ -107,7 +118,9 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--c); height: 28px
 .k-pin { background: var(--c, var(--ink)); color: #fff; text-shadow: none; padding: 4px 9px; border-radius: 7px; font-weight: 700; font-size: .882rem; }
 .dark .label:not(.k-pin, .k-pole) { color: #fff; --halo: #000c; }
 
-#status { position: absolute; top: 22px; left: 50%; translate: -50%; max-width: 90%; background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 9px; font-weight: 600; }
+#status { position: absolute; top: calc(18px + 2.5rem + 10px); left: 50%; translate: -50%; width: max-content; max-width: max(12rem, 100% - 16rem); background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 9px; font-weight: 600; }
+#mapbar { position: absolute; top: 18px; left: 18px; }
+#turn-hint { position: absolute; left: 20px; bottom: calc(52px + 1.7rem); max-width: max(12rem, min(22rem, 100% - 19.4rem - 60px)); background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 9px; font-weight: 600; pointer-events: none; }
 #view { position: absolute; top: 18px; right: 18px; display: flex; gap: 6px; }
 #view button { height: 2.5rem; min-width: 2.5rem; border: 0; border-radius: 9px; background: #fff; font-weight: 700; padding: 0 12px; }
 #view #in, #view #out { font-size: 1.4rem; line-height: 1; }
@@ -118,7 +131,7 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--c); height: 28px
 #rose text { font-size: 19px; font-weight: 800; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
 #rose .north { fill: #d5172b; }
 #rose .minor { font-size: 11px; fill: var(--muted); }
-#scale { position: absolute; left: 20px; bottom: 46px; border: 2px solid var(--ink); border-top: 0; height: 1.3rem; padding-top: 2px; font-size: .82rem; font-weight: 700; line-height: 1; text-align: center; white-space: nowrap; background: #ffffffd9; border-radius: 0 0 4px 4px; pointer-events: none; }
+#scale { position: absolute; left: 20px; bottom: calc(18px + 1.65rem); border: 2px solid var(--ink); border-top: 0; height: 1.3rem; padding-top: 2px; font-size: .82rem; font-weight: 700; line-height: 1; text-align: center; white-space: nowrap; background: #ffffffd9; border-radius: 0 0 4px 4px; pointer-events: none; }
 .dark #scale { border-color: #fff; color: #fff; background: #000a; }
 #cursor { position: absolute; left: 20px; bottom: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
 #legend { position: absolute; right: 18px; bottom: 18px; width: 19.4rem; background: #fffffff2; border-radius: 12px; padding: 12px 16px; font-size: .9rem; line-height: 1.35; }
@@ -139,8 +152,29 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--c); height: 28px
   #stage, #panel { grid-area: auto; }
   #legend { left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 60%; overflow: auto; }
   #cursor { display: none; }
-  #rose { top: 18px; left: 10px; right: auto; width: 4.4rem; }
+  #rose { top: 18px; left: 10px; right: auto; width: min(4.4rem, 76px); }
   #rose .minor { display: none; }
+  #panel { padding: 8px 12px 24px; gap: 8px; }
+  #head { grid-template: 'map size' auto / minmax(0, 1fr) auto; }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #map-open { min-height: 2.75rem; padding: 4px 12px 4px 4px; gap: 8px; }
+  #map-open small { display: none; }
+  #map-open i { width: 2rem; height: 2rem; border-radius: 6px; }
+  #map-open b { font-size: 1rem; }
+  #text-size button { width: 1.9rem; min-height: 2.5rem; }
+  .toggles { gap: 0 20px; }
+  .check, .about-link { min-height: 2.5rem; }
+  .chips button, .search button { min-height: 2.5rem; }
+  #tabs button { padding-top: 3px; }
+  #tabs svg { width: 1.5rem; height: 1.5rem; }
+  /* The stage is too narrow for the rose and growing buttons side by side, so these keep their size. */
+  #view button { height: 42px; min-width: 42px; padding: 0 10px; font-size: 17px; }
+  #view #in, #view #out { font-size: 24px; }
+  #mapbar { top: calc(18px + 42px + 8px); left: auto; right: 18px; font-size: 15px; }
+  #mapbar span { min-height: 42px; padding: 0 10px; }
+  #status { top: calc(18px + 42px + 2.5rem + 20px); max-width: 90%; }
+  #turn-hint { left: 10px; right: 10px; bottom: calc(24px + 2.95rem); max-width: none; width: fit-content; margin-inline: auto; padding: 5px 10px; font-size: min(.85rem, 15px); line-height: 1.3; text-align: center; }
+  #stage:has(#legend[open]) #scale { display: none; }
   #maps { padding: 12px; }
   #maps > div { columns: 2; column-gap: 8px; }
   #maps label { font-size: .92rem; gap: 7px; }

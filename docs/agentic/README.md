@@ -13,6 +13,7 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | [architecture.md](architecture.md) | modules, start-up, app object, coordinates, rendering, contracts, invariants |
 | [features/maps.md](features/maps.md) | switching maps and what each map does |
 | [features/globe-and-zoom.md](features/globe-and-zoom.md) | turning, zooming, the sharp detail patch, scale bar |
+| [features/areas.md](features/areas.md) | the fill over a whole country, continent, sea or range |
 | [features/labels.md](features/labels.md) | names on the globe |
 | [features/meridians-and-parallels.md](features/meridians-and-parallels.md) | meridians and parallels tab |
 | [features/find-place.md](features/find-place.md) | search, coordinates, the card, Wikipedia links |
@@ -40,6 +41,7 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | water and currents | [maps](features/maps.md) | `src/layers/water.js`, `src/layers/currents.js` |
 | lithospheric plates | [maps](features/maps.md) | `src/layers/plates.js`, `src/layers/plates-data.js` |
 | zoom, dragging, flying, sharpness | [globe and zoom](features/globe-and-zoom.md) | `src/globe.js`, `src/detail.js` |
+| highlighting a whole area, its shape | [areas](features/areas.md) | `src/areas.js`, `src/globe.js`, `scripts/build-areas.mjs` |
 | lines, dots, arrows on the globe | [architecture](architecture.md) | `src/globe.js` |
 | which names show and when | [labels](features/labels.md) | `src/labels.js`, `src/places.js` |
 | compass rose | [layout](features/layout.md) | `src/rose.js` |

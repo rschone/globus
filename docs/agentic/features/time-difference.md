@@ -6,7 +6,7 @@
 
 - Choose place A and B by name, coordinates, a globe click or a ready-made pair. A click sets the outlined field, then the other one is next.
 - Keep the current time, or set a date and time by the clocks at A.
-- Read the result on two clock faces with day or night, then the calculation in five steps.
+- Read the answer and two clock faces with day or night, then the calculation in five steps. Choosing places or a time with a button scrolls the result into view; typing a date does not.
 - Click a part of the year with a different difference and recalculate for it.
 
 ## The steps

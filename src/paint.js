@@ -42,6 +42,9 @@ export function borders(ctx, W, H, data, color, width) {
   ctx.stroke(pathOf(data.countries, W, H, true))
 }
 
+/** Natural Earth names of rivers that maps label although their rank alone would not draw them. */
+const LABELLED = new Set(['Don', 'Po', 'Rhône', 'Thames', 'Vltava', 'Morava', 'Eger', 'Sázava', 'Dyje', 'Svratka'])
+
 export function water(ctx, W, H, data, color, { maxRank = 6, scale = 1 } = {}) {
   ctx.fillStyle = color
   ctx.fill(pathOf(data.lakes, W, H), 'evenodd')
@@ -49,7 +52,8 @@ export function water(ctx, W, H, data, color, { maxRank = 6, scale = 1 } = {}) {
   ctx.lineCap = ctx.lineJoin = 'round'
   for (const r of data.rivers) {
     // A close zoom has room for smaller rivers (data.deeper), unless the map asked for none.
-    if (r.rank > (maxRank < 0 ? maxRank : maxRank + (data.deeper ?? 0))) continue
+    const labelled = maxRank >= 5 && LABELLED.has(r.name)
+    if (!labelled && r.rank > (maxRank < 0 ? maxRank : maxRank + (data.deeper ?? 0))) continue
     ctx.lineWidth = (Math.max(1.6, 6.2 - r.rank * 0.7) * scale * W) / 8192
     ctx.beginPath()
     for (const line of r.lines)

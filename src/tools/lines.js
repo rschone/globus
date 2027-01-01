@@ -46,21 +46,22 @@ export default {
     const q = (s) => el.querySelector(s)
     Object.assign(this, { about: q('.about'), number: q('#deg'), side: q('select'), range: q('[type=range]'), chips: q('.chips'), card: q('.card') })
     for (const r of el.querySelectorAll('[name=axis]')) r.onchange = () => this.setAxis(r.value)
-    const typed = () => {
+    const typed = (reveal) => {
       const v = Math.abs(parseFloat(this.number.value))
-      if (Number.isFinite(v)) this.set(Math.min(v, TEXT[this.axis].max) * +this.side.value, { from: this.number })
+      if (Number.isFinite(v)) this.set(Math.min(v, TEXT[this.axis].max) * +this.side.value, { from: this.number, reveal })
     }
-    this.number.oninput = typed
+    this.number.oninput = () => typed()
     this.number.onchange = () => this.sync()
-    this.side.onchange = typed
+    this.number.onkeydown = (e) => { if (e.key === 'Enter') typed(true) }
+    this.side.onchange = () => typed(true)
     this.range.oninput = () => this.set(+this.range.value, { fly: false })
     this.range.onchange = () => this.set(+this.range.value)
-    this.chips.onclick = (e) => { if (e.target.dataset?.v) this.set(+e.target.dataset.v) }
+    this.chips.onclick = (e) => { if (e.target.dataset?.v) this.set(+e.target.dataset.v, { reveal: true }) }
     this.axis = 'lat'
   },
   enter() { this.setAxis(this.axis) },
   exit() { clearTimeout(this.timer); this.app.globe.setOverlay('tool'); this.app.labels.pin('tool') },
-  click(p) { this.set(Math.round(p[this.axis]), { fly: false }) },
+  click(p) { this.set(Math.round(p[this.axis]), { fly: false, reveal: true }) },
   setAxis(axis) {
     this.axis = axis
     const t = TEXT[axis]
@@ -80,7 +81,7 @@ export default {
     this.range.value = v
     for (const b of this.chips.children) b.setAttribute('aria-pressed', +b.dataset.v === v)
   },
-  set(v, { fly = true, from } = {}) {
+  set(v, { fly = true, from, reveal = false } = {}) {
     if (this.axis === 'lon' && v === -180) v = 180
     this.value[this.axis] = v
     this.sync(from)
@@ -111,6 +112,8 @@ export default {
     this.timer = setTimeout(() => {
       const list = atPole ? (v < 0 ? ['Antarktida'] : []) : isLat ? data.onParallel(v) : data.onMeridian(normLon(v))
       this.card.querySelector('.through').textContent = list.length ? list.join(', ') : 'jen mořem'
+      // Only now has the card its full height.
+      if (reveal) this.app.reveal(this.card)
     }, 180)
   },
   solar(v) {

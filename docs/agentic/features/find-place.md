@@ -37,11 +37,32 @@ If parsing fails but the text matches a record list, the list wins.
 
 ## Marking and the card
 
-`select(point, altitude, view)` draws the point's parallel and meridian, the arcs from the equator and prime meridian, a dot and pinned labels. With an altitude it flies there. A globe click passes none, so the view stays.
+`select(point, altitude, view)` draws the point's parallel and meridian, the arcs from the equator and prime meridian, a dot and pinned labels. With an altitude it flies there. A globe click passes none, so the view stays. Rivers and areas are marked differently, below.
 
 `describe` fills the card: name and kind, latitude and longitude with distances, country, height or sea depth, local time, climate belt, hemisphere, what is on the opposite side. Rows depend on `kind`; large areas, countries, continents and oceans skip rows that make no sense for them. At a pole there is no longitude or local time.
 
 `ways` adds the folded part: distances to the poles, around the parallel, and where the noon Sun stands. It stays open from place to place once unfolded.
+
+A deliberate choice (Najít, suggestion, antipode button, globe click) also calls `app.reveal?.(card)`; entering the tab does not.
+
+## Rivers
+
+A place of kind `river` shows its whole course as a highlighted line in the `tool` overlay, on every map and zoom, instead of the parallel, meridian and arcs.
+
+- Courses come from `public/data/river-paths.json` ([rebuild data](../howto/rebuild-data.md)), fetched on first use by `riverPaths` in `src/data.js`.
+- The dot and name sit on the point of the line nearest the listed one; the card keeps the listed coordinates.
+- `fitView` in `src/data.js` aims and zooms so that the whole line shows in the part of the stage that `frame` finds free of the legend and buttons.
+- A river without a course (Řeka svatého Vavřince) is marked like any other place.
+- Terrain and water maps always draw the rivers listed in `LABELLED` in `src/paint.js`: they are named there, but their Natural Earth rank would hide the line.
+
+## Areas
+
+Kinds `continent`, `ocean`, `sea`, `lake`, `range`, `plain`, `desert` and `country` are filled over their whole shape ([areas](areas.md)), with the dot and name at the listed point and no parallel, meridian or arcs. A search flies so that the area fits; a very large one gets the whole globe.
+
+- `areas.json` is fetched on first use; a country needs none. Without a shape, or when the download fails, the place is marked like a point.
+- The card says that the coordinates belong to the dot, and that the fill is approximate when `area.approx` is set.
+- A globe click keeps the point marking and the view, and also fills the country under it; at sea nothing is filled.
+- `token` drops a river or area that finishes loading after a newer choice or after the tab was left.
 
 ## Wikipedia links
 
@@ -56,7 +77,7 @@ If parsing fails but the text matches a record list, the list wins.
 
 ## Tests
 
-`test/geo.test.js` (parsing, formatting), `test/records.test.js` (list matching), `test/wiki.test.js` (ambiguous names). No UI tests.
+`test/geo.test.js` (parsing, formatting), `test/records.test.js` (list matching), `test/rivers.test.js` (every river has a course near its point, courses fit the view), `test/wiki.test.js` (ambiguous names). No UI tests.
 
 ## Extending
 

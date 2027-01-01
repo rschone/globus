@@ -1,10 +1,26 @@
 # Layout and responsiveness
 
-[Index](../README.md). Files: `index.html`, `src/style.css`, `src/records.css`, `src/tools/time.css`, `src/menu.js`, `src/rose.js`, `src/layers/grids.css`, `src/layers/water.css`, `src/layers/plates.css`.
+[Index](../README.md). Files: `index.html`, `src/main.js`, `src/icons.js`, `src/style.css`, `src/records.css`, `src/tools/time.css`, `src/menu.js`, `src/rose.js`, `src/layers/grids.css`, `src/layers/water.css`, `src/layers/plates.css`.
 
 ## What the user sees
 
-A side panel (map button, checkboxes, tabs) and the globe stage with view buttons, a compass rose, status line, scale bar, coordinate readout and a collapsible legend.
+A side panel (heading, text size, map button, checkboxes, tabs) and the globe stage with view buttons, a compass rose, status line, scale bar, coordinate readout, a collapsible legend, a bar for a map's own switch (the month of the temperature map) and a first-visit hint.
+
+## Tabs
+
+Equal columns in one row, an icon above a short label, both from `src/icons.js`. The full name is the `title` and `aria-label`, so the short label has to be part of it.
+
+## Text size
+
+Three buttons set `--zoom` on the root, which multiplies the base font, so everything sized in `rem` follows. Remembered as `globus-text` in `localStorage`. On a narrow portrait screen the stage buttons keep their size, or they would run into the rose.
+
+## First-visit hint
+
+Worded for a mouse or a touch screen, low on the stage. Using the panel, the legend or the month bar, or clicking the globe, hides it for this visit. It goes for good after the pupil's first drag or zoom (pointer, wheel, keys, zoom buttons); the app's flights do not count. Remembered as `globus-turned`.
+
+## Showing answers
+
+Tools call `app.reveal(el)` after a deliberate action: it scrolls the panel until `el` is in view or its start is at the top. Never call it while the pupil types or drags, or when a tab is entered.
 
 ## Map menu (`src/menu.js`)
 
@@ -22,7 +38,7 @@ A fixed picture under the view buttons (top left corner, without the in-between 
 |---|---|---|
 | any size | base font grows with the window, for projectors | `:root` in `src/style.css` |
 | narrower window | narrower panel | media query |
-| narrow portrait | globe on top, panel below, readout hidden, legend full width, small compass rose top left | media query |
+| narrow portrait | globe on top, panel below, heading hidden visually, map button and text size in one row, readout hidden, month bar under the view buttons, scale bar hidden while the legend is open, legend full width, small compass rose top left | media query |
 | small stage | legend starts collapsed | `ResizeObserver` in `src/main.js` |
 | wide stage | globe shifts left, away from the legend | `Globe.resize` |
 | globe size | fits the narrower side of the stage | `Globe.resize` |
@@ -35,7 +51,8 @@ Keyboard control of the globe and tabs, a combobox pattern for search suggestion
 
 - `[hidden]` is forced with `!important`; hide elements with `hidden`.
 - The stage gets class `dark` for dark maps. New overlays on the stage need a dark variant.
-- Tabs wrap to a second row when they do not fit; check after adding one.
+- Tabs always share one row and get narrower; check after adding one.
+- `localStorage` is used inside `try`: storage can be blocked.
 - Colours are CSS variables in `:root`; canvas and 3D colours are literals in the modules.
 
 ## Tests

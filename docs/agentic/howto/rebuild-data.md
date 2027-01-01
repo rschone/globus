@@ -11,6 +11,8 @@ The outputs in `public/` are part of the project. You need this only to change t
 | Command | Reads from `raw/` | Writes |
 |---|---|---|
 | `npm run data` (`scripts/build-data.mjs`) | Natural Earth GeoJSON (50m and 10m), `tz-simple.json`, `combined-with-oceans-now.json` | `public/data/` countries, lakes, rivers, timezones, and the same in `detail/` |
+| `node scripts/build-river-paths.mjs` (also run by `npm run data`) | `ne_10m_rivers_lake_centerlines`, `ne_10m_rivers_europe`; river list of Natural Earth names in the script | `public/data/river-paths.json` |
+| `node scripts/build-areas.mjs` | Natural Earth 50m countries, 10m rivers, 10m geography region and marine polygons; tables in the script | `public/data/areas.json` ([areas](../features/areas.md)) |
 | `node scripts/build-plates.mjs` | `PB2002_*.json` | `public/data/plates.json` |
 | `raw/venv/bin/python scripts/build-terrain.py` | `tiles/` (terrarium), Natural Earth countries and ice | `public/textures/terrain.jpg`, `public/data/elevation.bin` |
 | `raw/venv/bin/python scripts/build-tiles.py` | `terrarium/` (downloads what is missing), `bm21600.jpg`, Natural Earth | rewrites `terrain/` and `satellite/` in `public/tiles/` (keeps other index entries), writes `public/textures/satellite.jpg` |
@@ -31,11 +33,13 @@ No argument runs all of them.
 | `quakes` | `quakes-great.json`, `quakes.json`, `volcanoes-*.json` | `quakes.json` |
 | `night` | `night.jpg` | night texture, tiles, their entry in `public/tiles/index.json` |
 
+A new river in `src/places.js` needs a row in `RIVERS` in `scripts/build-river-paths.mjs`, or an entry in `NO_LINE` in `test/rivers.test.js`. Names repeat across the world, so a row may carry a box. Natural Earth has the St. Lawrence only from Lake Ontario to near Montreal (`ne_10m_rivers_north_america` adds nothing), so it has no course.
+
 ## Sources
 
 | Data | Source | Licence note |
 |---|---|---|
-| countries, lakes, rivers, ice | Natural Earth | public domain |
+| countries, lakes, rivers, ice, named areas | Natural Earth | public domain |
 | time zones | timezone-boundary-builder | derived from OpenStreetMap, ODbL |
 | plates | Peter Bird PB2002, files by H. Ahlenius (github.com/fraxen/tectonicplates) | ODC-By 1.0 |
 | relief and depth | terrarium elevation tiles (AWS open data) | attribution required by its contributors |

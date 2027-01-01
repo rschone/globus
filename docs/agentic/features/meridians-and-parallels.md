@@ -10,6 +10,7 @@ Choose parallel or meridian, then set the degree by typing, a slider, chips with
 
 - `setAxis` switches texts, ranges and chips. `set(value, options)` draws the line and the dashed reference line (equator or prime meridian), pins names, flies, and writes the card.
 - The country list comes from `data.onParallel` or `data.onMeridian`, after a short delay so dragging the slider stays smooth.
+- After a chip, a globe click, Enter or the hemisphere choice, the card is scrolled into view once the country list is in. Typing and the slider do not scroll.
 - The turned-on grid is a separate overlay in `src/main.js`.
 
 ## Constraints and edge cases

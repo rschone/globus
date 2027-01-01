@@ -1,0 +1,70 @@
+# Areas on the globe
+
+[Index](../README.md)
+
+A translucent fill with an outline over a whole continent, country, ocean, sea, lake, range, plain or desert.
+
+## How to use
+
+```js
+const data = { ...app.data, areas: await loadAreas() }   // src/areas.js
+const area = areaOf(place, data)                          // null: no shape, mark the point only
+globe.setOverlay('tool', [...areaFill(area.polys)])       // src/globe.js
+const view = areaView(area, frame)                        // frame as fitView takes it
+globe.flyTo(view.lat, view.lon, view.altitude)
+```
+
+`area.approx` is true for every range, plain and desert: their edge is not a real line, so the card can say the shape is rough.
+
+## Where the shapes come from
+
+| Kind | Source |
+|---|---|
+| country | `data.countries` |
+| lake | the polygon of `data.lakes` at the listed point; the Caspian Sea is in `areas.json` |
+| continent | Natural Earth 50m countries, dissolved by `CONTINENT` |
+| ocean, sea | Natural Earth 10m marine polygons |
+| range, plain, desert | Natural Earth 10m geography region polygons |
+
+`scripts/build-areas.mjs` holds the table from Czech names to source names and writes `public/data/areas.json`.
+
+The script also cuts off needles (a ring running out and back within a few km) and mends rings that cross themselves, which would fill stray wedges.
+
+## Choices a teacher may want to change
+
+- Europe and Asia meet along the Ural mountains, the Ural river, the Caspian Sea, the Kuma-Manych depression, the Black Sea and the Bosporus. Elbrus and the whole Caucasus are in Asia, which matches the note in the mountain records. The Ural mountain crest is a hand-drawn line.
+- "Austrálie" as a continent is Australia and Oceania, with western New Guinea and Hawaii.
+- The Sinai is in Asia. The Canary Islands and Madeira are in Africa. French Guiana is in South America.
+- An ocean includes its marginal seas: the Atlantic includes the Mediterranean and the Black Sea.
+- The Mediterranean includes the Adriatic, Aegean, Ionian, Tyrrhenian, Ligurian, Balearic and Alboran seas. The Baltic includes the Gulf of Bothnia.
+
+## Shapes that are only close
+
+| Place | The shape is |
+|---|---|
+| Šumava | Böhmerwald, which reaches into the Český les and Bavaria |
+| Panonská nížina | Alföld, the Great Hungarian Plain |
+| Indoganžská nížina | the Ganges Plain, without the Indus part |
+| Laplatská nížina | the Pampas |
+| Arabská poušť | the Rub' al Khali and An Nafud only |
+
+## Places without a shape
+
+The Bering Strait; Krkonoše, Tatry, Jeseníky, Beskydy, Orlické hory, Českomoravská vrchovina, Jizerské hory, Český les, Bílé Karpaty, Brdy; Východoevropská rovina, Severoněmecká nížina, Pádská nížina, Polabí, Hornomoravský úval, Dolnomoravský úval, Třeboňská pánev.
+
+Natural Earth has either nothing for them or only a much wider shape (Sudetes for Krkonoše, a Western Carpathians polygon for Tatry, one plain from France to the Urals). The list is also in `test/areas.test.js`.
+
+A possible source for the Czech ones is the geomorphological division of the Czech Republic by AOPK ČR. [Its national geoportal record](https://geoportal.gov.cz/php/micka/record/turtle/F2A91622-4AF9-41E7-B5DE-E4C2A0905C54) appears to state CC BY 4.0 and shapefiles. Neither the licence nor the download has been checked, and nothing was downloaded.
+
+## Drawing (`areaFill` in `src/globe.js`)
+
+- The fill is triangles, cut until they follow the sphere (`triangulate` in `src/areas.js`), so it stays sharp at any zoom and needs no texture.
+- The fill is faint (opacity 0.18) so the classes of the map stay readable; the outline carries the highlight.
+- It is depth-tested and lies below dots, lines and labels.
+- The outline skips the cuts along the 180th meridian and at the poles.
+- The largest area, the Pacific, takes a few tens of milliseconds to build on a fast laptop.
+- `areaView` frames the main part of an area (France without French Guiana) and shows the whole globe when it cannot fit.
+
+## Tests
+
+`test/areas.test.js`: every place has a shape or is excepted, points inside and outside the continents, the triangles cover each area.

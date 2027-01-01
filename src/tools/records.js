@@ -53,7 +53,10 @@ export default {
     if (!this.list) return
     this.syncNames(this.quiz)
     this.overview()
-    if (this.wantFocus) this.detail.querySelector('h3').focus({ preventScroll: true })
+    if (this.wantFocus) {
+      this.detail.querySelector('h3').focus({ preventScroll: true })
+      this.app.reveal(this.detail)
+    }
     this.wantFocus = false
   },
   exit() { this.syncNames(false); this.clear() },
@@ -105,7 +108,8 @@ export default {
     this.wantFocus = this.app.tool !== this
     if (this.wantFocus) return
     this.overview()
-    this.detail.querySelector('h3').focus()
+    this.detail.querySelector('h3').focus({ preventScroll: true })
+    this.app.reveal(this.detail)
   },
   back() {
     const { title } = this.list
