@@ -1,6 +1,7 @@
 // Builds compact public/data/*.json from the Natural Earth and timezone-boundary-builder files in raw/.
 import fs from 'node:fs'
 import { thin } from './thin.mjs'
+import { crimeaToUkraine } from './crimea.mjs'
 
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8')).features
 const round = (c, d) => (typeof c[0] === 'number' ? c.map((v) => +v.toFixed(d)) : c.map((x) => round(x, d)))
@@ -26,7 +27,7 @@ const country = (d, simplify = (p) => p) => ({ properties: p, geometry }) => {
   if (!name) console.warn('no Czech name:', p.ADMIN)
   return { name: name ?? p.ADMIN, en: p.ADMIN, color: p.MAPCOLOR7, rank: p.LABELRANK, lon: +p.LABEL_X.toFixed(1), lat: +p.LABEL_Y.toFixed(1), polys: simplify(polys(geometry, d)) }
 }
-write('countries', read('raw/ne_50m_admin_0_countries.geojson').map(country(2)))
+write('countries', crimeaToUkraine(read('raw/ne_50m_admin_0_countries.geojson')).map(country(2)))
 
 write('lakes', read('raw/ne_50m_lakes.geojson').map(({ properties: p, geometry }) => ({ rank: p.scalerank, polys: polys(geometry) })))
 const river = ({ properties: p, geometry: g }, d = 2) => ({
@@ -50,7 +51,7 @@ fs.mkdirSync('public/data/detail', { recursive: true })
 
 const thinPolys = (tolerance) => (list) => list.map((poly) => poly.map((ring) => thin(ring, tolerance)).filter((r) => r.length > 3)).filter((p) => p.length)
 
-write('detail/countries', read('raw/ne_10m_admin_0_countries.geojson').map(country(3, thinPolys(0.002))))
+write('detail/countries', crimeaToUkraine(read('raw/ne_10m_admin_0_countries.geojson')).map(country(3, thinPolys(0.002))))
 write('detail/lakes', read('raw/ne_10m_lakes.geojson').map(({ properties: p, geometry }) => ({ rank: p.scalerank, polys: polys(geometry, 3) })))
 write('detail/rivers', [...read('raw/ne_10m_rivers_lake_centerlines.geojson'), ...read('raw/ne_10m_rivers_europe.geojson')]
   .filter((f) => f.geometry)

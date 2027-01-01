@@ -30,10 +30,22 @@ test('takes the offset of a place apart', () => {
 })
 
 test('every listed exception is reachable', () => {
-  const spots = [[35, 90], [22, 78], [7.5, 80.7], [27.7, 85.3], [40.4, -3.7], [46.5, 2.5], [64.9, -18.5], [60, 60], [1.87, -157.4], [33.45, -112.07], [19.6, -155.5], [-23, 145], [-31.68, 128.2], [-31.55, 159.08], [48.7, -56], [-80, 60]]
+  const spots = [[35, 90], [22, 78], [7.5, 80.7], [27.7, 85.3], [40.4, -3.7], [46.5, 2.5], [64.9, -18.5], [60, 60], [1.87, -157.4], [33.45, -112.07], [19.6, -155.5], [-23, 145], [-31.68, 128.2], [-31.55, 159.08], [48.7, -56], [45.0, 34.1], [-80, 60]]
   for (const [lat, lon] of spots) assert.ok(notes(at(lat, lon, WINTER, lat === 1.87 ? { kind: 'country', name: 'Kiribati' } : {})).length, `${lat}, ${lon}`)
   assert.ok(notes(at(-13.83, -171.76, WINTER, { kind: 'country', name: 'Samoa' })).length)
   assert.deepEqual(notes(at(50.09, 14.42, WINTER)), [])
+})
+
+test('Crimea keeps Moscow time all year, an hour ahead of Kyiv only in winter', () => {
+  for (const [when, kyiv] of [[WINTER, [2, 2, 0, 2]], [SUMMER, [2, 2, 1, 3]]]) {
+    const crimea = at(44.95, 34.1, when)
+    assert.deepEqual(parts(crimea), [2, 3, 0, 3], when)
+    assert.deepEqual(parts(at(50.45, 30.52, when)), kyiv, when)
+    assert.equal(crimea.country, 'Ukrajina')
+    assert.equal(notes(crimea).length, 1)
+    assert.equal(offsetAt('Europe/Simferopol', new Date(when)), crimea.offset)
+    assert.equal(offsetAt('Europe/Kyiv', new Date(when)), kyiv[3])
+  }
 })
 
 test('finds clock changes to the minute', () => {

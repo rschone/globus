@@ -35,6 +35,8 @@ No argument runs all of them.
 
 A new river in `src/places.js` needs a row in `RIVERS` in `scripts/build-river-paths.mjs`, or an entry in `NO_LINE` in `test/rivers.test.js`. Names repeat across the world, so a row may carry a box. Natural Earth has the St. Lawrence only from Lake Ontario to near Montreal (`ne_10m_rivers_north_america` adds nothing), so it has no course.
 
+`scripts/build-data.mjs` moves Crimea from Russia to Ukraine (`scripts/crimea.mjs`), as Czechia and the UN regard it; every other border follows Natural Earth's de facto view. The time zones keep Moscow time there, which the clocks show.
+
 ## Sources
 
 | Data | Source | Licence note |

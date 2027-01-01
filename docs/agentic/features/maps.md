@@ -26,7 +26,7 @@ A control that changes what `draw` paints calls `app.redraw()`. Contract: [archi
 | | Srážky | `rain` | `src/layers/grids.js` | yearly total. City labels carry the value |
 | Voda | Oceány a vodstvo | `water` | `src/layers/water.js` | see below |
 | Živá příroda | Přírodní krajiny | `biomes` | `src/layers/biomes.js` | natural vegetation in grouped biomes |
-| Lidé a státy | Státy | `political` | `src/maps.js` | one colour per country (colour index from the data), borders, lakes |
+| Lidé a státy | Státy | `political` | `src/maps.js` | one colour per country (colour index from the data), borders, lakes. Crimea is part of Ukraine, as Czechia and the UN regard it; every other border follows Natural Earth's de facto view |
 | | Časová pásma | `time` | `src/maps.js` | zones by standard offset, striped when not a whole hour. City labels show the current local time |
 | | Hustota zalidnění | `people` | `src/layers/grids.js` | people per square kilometre |
 | Celá Země | Z vesmíru | `satellite` | `src/maps.js` | satellite picture only, dark label style |

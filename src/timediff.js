@@ -98,6 +98,7 @@ const NOTES = [
   ['Austrálie', (t) => t.standard === 8.75, 'V okolí osady Eucla si místní nastavili vlastní čas na půl cesty mezi sousedními pásmy.'],
   [null, (t) => t.tz === 'Australia/Lord_Howe', 'Ostrov Lord Howe je rarita: na letní čas posouvá hodiny jen o půl hodiny.'],
   ['Kanada', (t) => t.standard === -3.5, 'Ostrov Newfoundland má vlastní čas, o půl hodiny napřed před sousedy.'],
+  ['Ukrajina', (t) => t.standard === 3, 'Krym od roku 2014 ovládá Rusko a hodiny tam jdou podle Moskvy. Na zbytku Ukrajiny je v zimě o hodinu méně, v létě stejně.'],
   ['Antarktida', () => true, 'V Antarktidě si čas volí polární stanice, často podle země, odkud k nim létají zásoby.'],
 ]
 export const notes = (t) => NOTES.filter(([c, when]) => (!c || c === t.country) && when(t)).map(([, , text]) => text)

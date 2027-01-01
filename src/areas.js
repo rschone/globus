@@ -74,7 +74,7 @@ export function areaOf(place, data) {
 export function areaView(area, frame) {
   const ring = area.main.flatMap(([outer]) => outer)
   const step = Math.max(1, Math.floor(ring.length / 300))
-  const view = fitView(ring.filter((_, i) => !(i % step)), { ...frame, minAltitude: Math.max(frame.minAltitude, 0.06) })
+  const view = fitView(ring.filter((_, i) => !(i % step)), { ...frame, minAltitude: Math.max(frame.minAltitude, 0.025) })
   return view.fits ? view : { ...area.center, altitude: 1 }
 }
 

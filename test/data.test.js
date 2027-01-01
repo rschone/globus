@@ -61,3 +61,11 @@ test('places shown only close up sit in the right country', () => {
   for (const name of ['Jeseníky', 'Beskydy', 'Krušné hory', 'Orlické hory', 'Českomoravská vrchovina', 'Polabí', 'Lysá hora', 'Klínovec'])
     assert.equal(country(name), 'Česko', name)
 })
+
+test('Crimea is part of Ukraine, in the coarse shapes and the detailed ones', () => {
+  const detail = makeData({ countries: json('detail/countries'), lakes: [], rivers: [], timezones: [], elevation })
+  const cases = { Ukrajina: [[44.95, 34.1], [44.58, 33.6], [45.35, 36.43], [46.1, 33.7]], Rusko: [[45.04, 38.98], [45.2, 36.75]] }
+  for (const set of [data, detail])
+    for (const [name, points] of Object.entries(cases))
+      for (const [lat, lon] of points) assert.equal(set.country(lat, lon)?.name, name, `${lat}, ${lon}`)
+})

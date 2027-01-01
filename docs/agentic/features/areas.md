@@ -54,7 +54,7 @@ The Bering Strait; Krkonoše, Tatry, Jeseníky, Beskydy, Orlické hory, Českomo
 
 Natural Earth has either nothing for them or only a much wider shape (Sudetes for Krkonoše, a Western Carpathians polygon for Tatry, one plain from France to the Urals). The list is also in `test/areas.test.js`.
 
-A possible source for the Czech ones is the geomorphological division of the Czech Republic by AOPK ČR. [Its national geoportal record](https://geoportal.gov.cz/php/micka/record/turtle/F2A91622-4AF9-41E7-B5DE-E4C2A0905C54) appears to state CC BY 4.0 and shapefiles. Neither the licence nor the download has been checked, and nothing was downloaded.
+The geomorphological division of the Czech Republic (AOPK ČR) is not used: [its metadata record](https://metadata.nature.cz/record/basic/F2A91622-4AF9-41E7-B5DE-E4C2A0905C54) says "Copyright (všechna práva vyhrazena)". AOPK's [general page](https://portal23.nature.cz/publik_syst/ctihtmlpage.php?what=1012&nabidka=nadmodul) licenses its open data CC BY 4.0, but the dataset was not in its [open data catalogue](https://gis-aopkcr.opendata.arcgis.com/). Using it needs AOPK's written permission.
 
 ## Drawing (`areaFill` in `src/globe.js`)
 
