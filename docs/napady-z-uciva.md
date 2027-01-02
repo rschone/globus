@@ -1,12 +1,12 @@
 # Nápady z učiva zeměpisu pro 6. až 9. třídu
 
-Stav k 1. 1. 2027. Je to zásobník nápadů, **nic z toho zatím v aplikaci není**. Co se bude dělat, patří do [plánu](agentic/roadmap.md).
+Stav k 2. 1. 2027. Je to zásobník nápadů. Část už v aplikaci je, u nápadu je pak **Hotovo** nebo **Zčásti**. Co nemá značku, postavené není. Co se bude dělat, patří do [plánu](agentic/roadmap.md).
 
 **Ve zkratce**
 
-1. Začít procvičováním na glóbu: „Najdi Kilimandžáro“, klepnutí, odchylka v kilometrech. Využije ho každá třída.
-2. Nejdřív k tomu doplnit chybějící místa: poloostrovy, průlivy, ostrovy a hlavní města.
-3. Pro 6. třídu den, noc a roční období. Pro 7. slepé mapy, výškový profil a klimadiagramy. Pro 8. a 9. kraje Česka a porovnání států.
+1. Hotové je procvičování: „Najdi na glóbu“, souřadnice, tipy, řazení, indicie a sady úloh pod odkazem.
+2. Dohodnutý další krok je den, noc a roční období. Je postavený v záložce Vesmír, zatím nezveřejněný.
+3. Potom navrhujeme vzdálenost a měřítko spolu s „Proč mapa klame“. Celé pořadí je [dole](#doporučené-pořadí).
 4. Třídy v aplikaci nezamykat. Školy si učivo dělí různě, ať si žák nebo učitel vybere téma.
 
 **Jak číst tabulky.** Náročnost je hrubý odhad: **S** úprava toho, co už máme, **M** nový nástroj nebo vrstva, **L** nová 3D scéna nebo velká nová data. ✔ znamená, že jsme licenci četli přímo u zdroje. ? znamená, že se musí ověřit před programováním.
@@ -26,35 +26,22 @@ Státní program předepisuje jen výstupy na konci 9. třídy, ročníky si ur�
 
 ## Společné pro všechny třídy
 
-### Nejdřív doplnit místa
+### Chybějící místa
 
-Bez nich nejde udělat slepé mapy. Porovnali jsme vzorek míst ze školních seznamů a z obecných znalostí s naším hledáním.
-
-| Druh | Chybí | Příklady |
-|---|---|---|
-| Poloostrovy | 26 z 26 | Arabský, Přední a Zadní Indie, Kamčatka, Somálský, Skandinávský, Apeninský |
-| Ostrovy | 28 ze 42, dalších 14 jen jako stát nebo území | Jáva, Sumatra, Velké Antily, Sicílie, Ohňová země |
-| Průlivy a průplavy | 14 z 20 | Bab al-Mandab, Hormuzský, Malacký, Bospor, Drakeův |
-| Hlavní města | 10 z 60 | Rabat, Abuja, Pretoria, Islámábád, Kuala Lumpur |
-| Moře a zálivy | 9 z 26 | Adenský, Kalifornský, Baffinovo |
-| Pohoří, celky a vodopády | 16 z 20 | Kordillery, Patagonie, Niagarské vodopády, Uluru |
-| Jezera | 3 ze 17 | Aralské, Mrtvé moře |
-| Řeky | 1 z 26 | Rio Grande |
-
-Tvary velké části ostrovů a poloostrovů už máme stažené z Natural Earth (volné dílo ✔). Hlavní práce jsou česká jména a kontrola tvarů. Náročnost M.
+**Zčásti.** Poloostrovy, ostrovy, průlivy a hlavní města jsou z velké části doplněné. Z 32 dřív chybějících míst, která jsme teď zkusili vyhledat, nenašlo hledání čtyři: Bab al-Mandab, Pretorii, Patagonii a Uluru. Celé školní seznamy jsme znovu neprošli.
 
 ### Procvičování
 
 | # | Nápad | Jak to běží | Náročnost | Na co pozor |
 |---|---|---|---|---|
-| P1 | **Najdi na glóbu** | „Najdi Nil.“ Žák klepne, uvidí odchylku v km a správné místo s jednou větou navíc. U oblastí stačí trefit se dovnitř. | M | malé cíle na telefonu |
-| P2 | **Souřadnice tam a zpět** | Najde bod podle souřadnic, nebo je přečte. Odchylka se ukáže zvlášť v šířce a délce. | S | přesnost klepnutí |
-| P3 | **Nejdřív tipni** | Před odpovědí žák odhadne vzdálenost, teplotu, čas nebo velikost a porovná tip se skutečností. | M | tip nesmí působit jako zkoušení |
+| P1 | **Najdi na glóbu** (**Hotovo**) | „Najdi Nil.“ Žák klepne, uvidí odchylku v km a správné místo s jednou větou navíc. U oblastí stačí trefit se dovnitř. | M | malé cíle na telefonu |
+| P2 | **Souřadnice tam a zpět** (**Zčásti:** hledání podle souřadnic, ne jejich čtení) | Najde bod podle souřadnic, nebo je přečte. Odchylka se ukáže zvlášť v šířce a délce. | S | přesnost klepnutí |
+| P3 | **Nejdřív tipni** (**Zčásti:** otázka „Tipni číslo“) | Před odpovědí žák odhadne vzdálenost, teplotu, čas nebo velikost a porovná tip se skutečností. | M | tip nesmí působit jako zkoušení |
 | P4 | **Opakování chyb** | Co žák nevěděl, vrátí se za 1, 3 a 7 dní. Pokrok zůstává jen v prohlížeči. | M | sdílené školní počítače |
-| P5 | **Seřaď a co sem nepatří** | Seřadí řeky nebo hory, najde vetřelce. Staví na Rekordech. | S | sporné hodnoty |
-| P6 | **Detektiv** | Tři indicie (podnebí, krajina, sousedé), pak klepnutí. | M | indicie musí někdo napsat a ověřit |
+| P5 | **Seřaď a co sem nepatří** (**Zčásti:** řazení) | Seřadí řeky nebo hory, najde vetřelce. Staví na Rekordech. | S | sporné hodnoty |
+| P6 | **Detektiv** (**Hotovo:** „Hádej podle nápověd“) | Tři indicie (podnebí, krajina, sousedé), pak klepnutí. | M | indicie musí někdo napsat a ověřit |
 | P7 | **Proč zrovna tady?** | Porovná dvě mapy a vybere příčinu, třeba proč je v Atacamě sucho. | L | obsah potřebuje odbornou kontrolu |
-| P8 | **Úkoly na hodinu** | 5 až 8 smíšených úloh pod jedním odkazem, stejné pro celou třídu. | M | navazuje na úkoly odkazem z [plánu](agentic/roadmap.md) |
+| P8 | **Úkoly na hodinu** (**Hotovo:** sady otázek a odkaz) | 5 až 8 smíšených úloh pod jedním odkazem, stejné pro celou třídu. | M | navazuje na úkoly odkazem z [plánu](agentic/roadmap.md) |
 
 **Proč takhle.** Nejlépe doložené je vybavování z paměti a opakování s odstupem ([přehled výzkumu](https://www.aft.org/ae/fall2013/dunlosky)) a zpětná vazba se správnou odpovědí, ne jen „špatně“ ([Roediger a Butler](https://bpb-us-e2.wpmucdn.com/sites.wustl.edu/dist/8/805/files/2026/06/Roediger-and-Butler-2011-The-critical-role-of-retrieval-practice-in-long-term-retention.pdf)). Pro porovnávání map jsme solidní výzkum nenašli, P7 je tedy náš úsudek.
 
@@ -68,11 +55,11 @@ Podle učitelů bývají těžké souřadnice, práce s mapou, časová pásma, 
 
 | # | Nápad | Co žák pochopí | Jak to funguje | Data | Náročnost | Na co pozor |
 |---|---|---|---|---|---|---|
-| 6.1 | **Den, noc a roční období** | o teple rozhoduje úhel paprsků a délka dne, ne vzdálenost od Slunce | Posouvá datum a hodinu. Stejný svazek paprsků položí na Česko a na rovník a porovná velikost stopy. | výpočet | M | osa se při oběhu nesmí kývat |
-| 6.2 | **Slunce na obloze** | proč je Slunce v zimě nízko a co je polární den | Klepne na místo a uvidí oblouk Slunce nad obzorem. Datum ho zvedá. | výpočet | M | obloha není v měřítku glóbu |
+| 6.1 | **Den, noc a roční období** (**Hotovo**, zatím nezveřejněno) | o teple rozhoduje úhel paprsků a délka dne, ne vzdálenost od Slunce | Posouvá datum a hodinu. Stejný svazek paprsků položí na Česko a na rovník a porovná velikost stopy. | výpočet | M | osa se při oběhu nesmí kývat |
+| 6.2 | **Slunce na obloze** (**Hotovo**, zatím nezveřejněno) | proč je Slunce v zimě nízko a co je polární den | Klepne na místo a uvidí oblouk Slunce nad obzorem. Datum ho zvedá. | výpočet | M | obloha není v měřítku glóbu |
 | 6.3 | **Fáze Měsíce a zatmění** | fáze nejsou stín Země a zatmění není každý měsíc | Táhne Měsíc kolem Země, v okénku vidí, jak vypadá od nás. | výpočet, textura NASA ? | L | velikosti a vzdálenosti nejsou v měřítku |
 | 6.4 | **Proč mapa klame** | plochá mapa zvětšuje země u pólů | Táhne tvar Grónska k rovníku, vedle se na ploché mapě mění. Nejdřív tipne, kolikrát se vejde do Afriky. | máme | M | říct, o jaké zobrazení mapy jde |
-| 6.5 | **Vzdálenost a měřítko** | nejkratší cesta je na mapě oblouk, jak se počítá s měřítkem | Klepne na dva body, odhadne a změří. | máme | S | |
+| 6.5 | **Vzdálenost a měřítko** (**Zčásti:** vzdálenost dvou míst v otázkách) | nejkratší cesta je na mapě oblouk, jak se počítá s měřítkem | Klepne na dva body, odhadne a změří. | máme | S | |
 | 6.6 | **Cesta přes datovou hranici** | kde a proč se mění datum | Letí kolem světa, hodiny se posouvají a na hranici sám přičte nebo odečte den. | máme | M | hranice není přesně 180. poledník |
 | 6.7 | **Vrstevnice ze zatopení** | vrstevnice spojuje stejnou výšku, hustě u sebe znamená strmě | Zvedá hladinu a okraj vody zůstává jako čára. | máme, podrobně jen Evropu | M až L | vrcholy vycházejí níž |
 | 6.8 | **Co dělají desky** | oddalování, srážka a posun, a co při nich vzniká | Klepne na rozhraní, předpoví výsledek a uvidí řez. Pak zapne sopky a zemětřesení. | máme | M | řez je schéma |
@@ -129,16 +116,20 @@ Podle učitelů bývají těžké souřadnice, práce s mapou, časová pásma, 
 
 ## Doporučené pořadí
 
-| Krok | Co | Proč |
-|---|---|---|
-| 1 | chybějící místa, P1, P2 | základ všech slepých map a úkolů, pro všechny třídy |
-| 2 | 7.1, P5, 6.5 | rychle navazují na krok 1 a na to, co už máme |
-| 3 | 6.1, pak 6.2 | časté omyly 6. třídy, počítá se to bez dat |
-| 4 | 7.2, 7.3, 8.2 | data už máme, učí souvislosti |
-| 5 | P4, P8 | má smysl, až bude úloh dost |
-| 6 | 8.1, 9.1, 8.3, pak 9.3 | otevírají 8. a 9. třídu, potřebují nová data |
+Dohodnutý je jen první krok. Ostatní je náš návrh.
 
-Pořadí je náš odhad. Fáze Měsíce (6.3) jsou lákavé, ale náročné, proto až potom.
+| Krok | Co | Stav |
+|---|---|---|
+| 1 | Den, noc a roční období (6.1, 6.2) | dohodnuto, postaveno, nezveřejněno |
+| 2 | Vzdálenost a měřítko (6.5) spolu s „Proč mapa klame“ (6.4) | návrh |
+| 3 | Hodnocení hvězdičkami | návrh |
+| 4 | Výškový profil a klimadiagramy (7.2, 7.3) | návrh |
+| 5 | Podrobná mapa Česka (8.1, 8.4) | návrh |
+| 6 | Opakování chyb (P4) | návrh |
+| 7 | Porovnání států (9.1) | návrh |
+| 8 | Třídy pod kódem | návrh |
+
+Fáze Měsíce (6.3) jsou lákavé, ale náročné, proto v pořadí zatím nejsou.
 
 ## Co nevíme jistě
 

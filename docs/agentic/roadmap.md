@@ -13,6 +13,8 @@
 
 Ideas from the school syllabus, grades 6 to 9, with data, licences and a suggested order (Czech): [napady-z-uciva.md](../napady-z-uciva.md).
 
+In the "Vesmír" tab day and night, seasons and the Sun in the sky are published. The solar system and the first "Otázky z vesmíru" are in the code, switched off by `PART2` while they are being finished ([space](features/space.md)). Next in the order proposed in the ideas: distance and scale with "Proč mapa klame".
+
 Tasks shared by a link are built, with ordering and guessing by clues among the question types ([tasks](features/tasks.md)).
 
 Apart from the live game, the published app has no backend and no accounts. Question sets and an unfinished game stay in the user's browser; nothing is sent anywhere.

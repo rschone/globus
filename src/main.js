@@ -14,11 +14,12 @@ import { formatPoint } from './geo.js'
 import lines from './tools/lines.js'
 import place from './tools/place.js'
 import records from './tools/records.js'
+import space from './space/index.js'
 import tasks from './tools/tasks.js'
 import time from './tools/time.js'
 
 // A new feature is a module with {id, name, mount, enter, exit, click}; adding it here and to icons.js gives it a tab.
-const tools = [lines, place, time, records, tasks]
+const tools = [lines, place, time, records, tasks, space]
 
 const $ = (s) => document.querySelector(s)
 const status = $('#status')
@@ -194,9 +195,10 @@ async function start() {
   $('#grid').onchange = drawGrid
   mountRose($('#rose'), $('#rose-on'))
   $('#names').onchange = (e) => { labels.visible = e.target.checked; globe.dirty = true }
-  $('#in').onclick = () => globe.zoomBy(0.65)
-  $('#out').onclick = () => globe.zoomBy(1.5)
-  $('#home').onclick = () => globe.flyTo(30, 15, 1)
+  // Another scene on the stage (the space tab) takes the view buttons with it.
+  $('#in').onclick = () => (globe.view ?? globe).zoomBy(0.65)
+  $('#out').onclick = () => (globe.view ?? globe).zoomBy(1.5)
+  $('#home').onclick = () => (globe.view ? globe.view.home() : globe.flyTo(30, 15, 1))
   let roomy
   new ResizeObserver(([{ contentRect: r }]) => {
     const now = r.width >= 640 && r.height >= 560

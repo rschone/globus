@@ -1,0 +1,19 @@
+.sys-scale { display: grid; gap: 4px; font-weight: 650; }
+.sys-scale button[aria-pressed='true'] { font-weight: 750; }
+.sys-card dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; margin: 0; overflow-wrap: anywhere; }
+.sys-card dt { color: var(--muted); }
+.sys-card dd { margin: 0; font-weight: 650; }
+.sys-card :is(h3, p, ul) { margin: 0; }
+.sys-card ul { padding-left: 1.2em; }
+.sys-card[hidden] { display: none; }
+.sys-slider { width: 100%; min-height: 2.5rem; accent-color: var(--ink); }
+.sys-steps button:disabled { opacity: .45; }
+.sys-card + details summary, details + details summary { cursor: pointer; font-weight: 650; }
+.sys-questions { display: grid; gap: 6px; }
+.sys-questions button { border: 0; border-radius: 8px; padding: 9px 11px; background: var(--tint); font-weight: 600; text-align: left; }
+.sys-questions button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.sys-answer:empty { display: none; }
+.sys-answer { display: grid; gap: 8px; }
+.sys-card .chips button:disabled { cursor: default; }
+.sys-card .chips button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.sys-pin { position: absolute; left: 0; top: 0; }

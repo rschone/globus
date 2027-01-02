@@ -64,6 +64,20 @@ export class Globe {
     this.renderer.setAnimationLoop((t) => this.tick(t))
   }
 
+  /**
+   * Hands the canvas and the renderer to another scene, `{scene, camera, tick(t), resize(w, h)}`, which listens to the
+   * canvas itself; null gives the globe back as it was left.
+   */
+  setView(view) {
+    this.view = view
+    this.controls.enabled = !view
+    this.flight = this.zooming = null
+    this.stage.classList.toggle('in-view', !!view)
+    this.canvas.setAttribute('aria-label', view ? 'Pohled do vesmíru. Otáčej šipkami, přibližuj klávesami plus a minus.' : 'Glóbus. Otáčej šipkami, přibližuj klávesami plus a minus.')
+    view?.resize(this.stage.clientWidth, this.stage.clientHeight)
+    this.dirty = true
+  }
+
   on(event, fn) { this.listeners[event].push(fn) }
   emit(event, arg) { for (const fn of this.listeners[event]) fn(arg) }
 
@@ -81,6 +95,7 @@ export class Globe {
     this.controls.maxDistance = this.home * 1.25
     if (this.sized) this.camera.position.setLength(1 + zoom * (this.home - 1))
     this.sized = true
+    this.view?.resize(w, h)
     this.dirty = true
   }
 
@@ -147,6 +162,12 @@ export class Globe {
   }
 
   tick(now) {
+    if (this.view) {
+      // `dirty` is set by a lost and restored context, and then the other scene has to be drawn again too.
+      if (this.view.tick(now) || this.dirty) this.renderer.render(this.view.scene, this.view.camera)
+      this.dirty = false
+      return
+    }
     if (this.flight) {
       const { from, lat, dLon, altitude, start, ms } = this.flight
       const t = Math.max(0, Math.min(1, (now - start) / ms))
@@ -210,6 +231,7 @@ export class Globe {
     const fingers = new Map()
     const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }
     c.addEventListener('wheel', (e) => {
+      if (this.view) return
       e.preventDefault()
       // A trackpad pinch arrives as a wheel with ctrlKey and much smaller steps.
       const delta = e.deltaY * (e.deltaMode === 1 ? 40 : 1) * (e.ctrlKey ? 6 : 1)
@@ -217,6 +239,7 @@ export class Globe {
     }, { passive: false })
     c.addEventListener('pointercancel', (e) => fingers.delete(e.pointerId))
     c.addEventListener('pointerdown', (e) => {
+      if (this.view) return
       down = e.isPrimary ? [e.clientX, e.clientY] : null
       if (e.isPrimary) fingers.clear()
       if (e.pointerType === 'touch') fingers.set(e.pointerId, e)
@@ -232,12 +255,13 @@ export class Globe {
       if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const p = this.pick(e); if (p) this.emit('click', p) }
       down = null
     })
-    c.addEventListener('pointermove', (e) => this.emit('hover', this.pick(e)))
+    c.addEventListener('pointermove', (e) => { if (!this.view) this.emit('hover', this.pick(e)) })
     c.addEventListener('pointerleave', () => this.emit('hover', null))
   }
 
   bindKeys() {
     this.canvas.addEventListener('keydown', (e) => {
+      if (this.view) return
       const step = Math.min(20, 9 * this.height)
       const { lat, lon } = this.center
       const move = { ArrowUp: [step, 0], ArrowDown: [-step, 0], ArrowLeft: [0, -step], ArrowRight: [0, step] }[e.key]

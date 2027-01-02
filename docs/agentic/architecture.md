@@ -17,6 +17,7 @@ A static page. All data is files under `public/`, fetched by the browser. Only t
 | `src/labels.js` | `Labels`: HTML names over the canvas ([labels](features/labels.md)) |
 | `src/dom.js` | `h`, the element builder that never makes markup from strings |
 | `src/quiz/` | question sets: model, link codec, game state, builder and game screens ([tasks](features/tasks.md)) |
+| `src/space/` | the "Vesmír" tab: its scenes, the stage they are drawn on, the shared clock and the astronomy ([space](features/space.md)) |
 | `src/live/` | the browser's side of a live game ([live game](features/live.md)) |
 | `server/` | the live game's server, with its own `package.json` |
 | `src/about.js` | "O aplikaci" dialog ([about](features/about.md)) |
@@ -32,14 +33,14 @@ A static page. All data is files under `public/`, fetched by the browser. Only t
 | `src/places/` | the bulk of the names: settlements, land, water |
 | `src/filter.js` | name categories, detail steps, zoom limits ([labels](features/labels.md)). No DOM |
 | `src/names.js`, `src/popover.js` | the panel of name switches; popover placement shared with the map menu |
-| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/time.js`, `src/tools/records.js`, `src/tools/tasks.js` | the five tabs |
+| `src/tools/place.js`, `src/tools/lines.js`, `src/tools/time.js`, `src/tools/records.js`, `src/tools/tasks.js` | five of the six tabs; the sixth is `src/space/index.js` |
 | `src/rose.js` | compass rose on the stage and its checkbox ([layout](features/layout.md)) |
 | `src/combo.js` | search by name and the suggestion list, shared by tabs |
 | `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
 | `src/records/view.js` | button texts of a list, and the political map borrowed for lists of states |
 
-`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/filter.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests, as is `src/areas.js` (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them.
+`src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/filter.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests, as is `src/areas.js` (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them; `src/space/astro.js`, `src/space/bodies.js`, `src/space/clock.js` and `src/space/system-logic.js` are imported by tests too.
 
 ## Start-up (`start` in `src/main.js`)
 

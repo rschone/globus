@@ -60,7 +60,7 @@ const inCzechia = (x) => ({ ...x, view: CZECHIA, borders: true })
 const several = (text, options, explain, line, map = 'political') => q('several', text, explain, {
   options: options.map(([name, lat, lon]) => spot(name, lat, lon)),
   correct: options.flatMap((o, i) => (o[3] ? [i] : [])),
-  line,
+  ...(line && { line }),
 }, map)
 
 const set = (id, title, questions) => ({ v: 1, title, questions: questions.map((x, i) => ({ id: `${id}${i + 1}`, ...x })) })
@@ -227,6 +227,27 @@ export const samples = [
     order('Seřaď státy od severu k jihu.', 'nejsevernější', 'nejjižnější', [
       ['Švédsko', '', 65.9, 19], ['Egypt', '', 26.2, 29.4], ['Keňa', '', 0.5, 37.9], ['Madagaskar', '', -18.6, 46.7],
     ], '', 'political'),
+  ]),
+  set('ves', 'Vesmír', [
+    pick('Proč se na Zemi střídá den a noc?', ['Země se otáčí kolem své osy', 'Slunce obíhá kolem Země', 'Měsíc zakrývá Slunce', 'Země obíhá kolem Slunce'], 1,
+      'Slunce svítí vždy jen na polovinu Země a ta se otáčí.'),
+    pick('V Praze je poledne. Ve kterém z těchto měst už je večer?', [spot('Tokio', 35.677, 139.65), spot('New York', 40.713, -74.006), spot('Londýn', 51.507, -0.128), spot('Káhira', 30.044, 31.236)], 2,
+      'Tokio leží daleko na východě, Slunce tam zapadá mnohem dřív než u nás.', 'political'),
+    pick('Co hlavně způsobuje střídání ročních období?', ['Sklon zemské osy', 'Vzdálenost od Slunce', 'Přitažlivost Měsíce', 'Rychlost otáčení Země'], 2,
+      'Léto je u nás, když je severní polokoule přikloněná ke Slunci.'),
+    pick('Kdy je Země Slunci nejblíž?', ['Začátkem ledna', 'Začátkem dubna', 'Začátkem července', 'Začátkem října'], 0,
+      'Je to v naší zimě. Teplo tedy nedělá vzdálenost.'),
+    guess('O kolik stupňů je nakloněná zemská osa? Stačí celé stupně.', 23, '°', 1, 8, 'Sklon je asi 23,4°.'),
+    pick('Kolem kterého data je u nás den nejdelší?', ['21. června', '20. března', '23. září', '21. prosince'], 3,
+      'Říká se tomu letní slunovrat.'),
+    several('Na kterých z těchto míst Slunce v červnu někdy vůbec nezapadne?', [
+      ['Tromsø', 69.65, 18.956, true], ['Praha', 50.088, 14.42, false], ['Longyearbyen', 78.223, 15.647, true], ['Káhira', 30.044, 31.236, false], ['Singapur', 1.29, 103.85, false],
+    ], 'Polární den je jen za polárním kruhem, jako v Tromsø a Longyearbyenu. Ostatní místa leží jižněji.'),
+    point(90, 0, 'Ukaž na glóbu nejsevernější bod Země.', 'Na severním pólu trvá den asi půl roku a noc také.', 500, 3000),
+    guess('Kolik hodin trvá den na rovníku? Stačí celé hodiny.', 12, 'h', 0, 3, 'Na rovníku jsou den i noc celý rok skoro stejně dlouhé.'),
+    order('Seřaď města podle délky dne 21. června od nejdelšího po nejkratší.', 'nejdelší den', 'nejkratší den', [
+      ['Stockholm', 'asi 18 hodin', 59.329, 18.069], ['Praha', 'asi 16 hodin', 50.088, 14.42], ['Káhira', 'asi 14 hodin', 30.044, 31.236], ['Singapur', 'asi 12 hodin', 1.29, 103.85],
+    ], 'Čím dál od rovníku na sever, tím je v červnu den delší.'),
   ]),
 ]
 

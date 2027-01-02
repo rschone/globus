@@ -20,6 +20,7 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | [features/time-difference.md](features/time-difference.md) | time difference of two places, explained step by step |
 | [features/records.md](features/records.md) | record lists and quiz mode |
 | [features/tasks.md](features/tasks.md) | question sets: building, playing, links |
+| [features/space.md](features/space.md) | the space tab: day and night, seasons, solar system, its sources |
 | [features/live.md](features/live.md) | live game: flow, messages, what is stored |
 | [features/layout.md](features/layout.md) | layout, small screens, projector, accessibility |
 | [features/about.md](features/about.md) | "O aplikaci" dialog: authors, sources, licences |
@@ -49,6 +50,7 @@ A new page gets one row here and, if it owns files, one row in Routing.
 | highlighting a whole area, its shape | [areas](features/areas.md) | `src/areas.js`, `src/globe.js`, `scripts/build-areas.mjs` |
 | lines, dots, arrows on the globe | [architecture](architecture.md) | `src/globe.js` |
 | which names show and when | [labels](features/labels.md) | `src/labels.js`, `src/filter.js`, `src/names.js`, `src/places.js`, `src/places/` |
+| space: Sun, Moon, planets, seasons | [space](features/space.md) | `src/space/`, `src/globe.js` |
 | compass rose | [layout](features/layout.md) | `src/rose.js` |
 | meridians, parallels | [meridians and parallels](features/meridians-and-parallels.md) | `src/tools/lines.js` |
 | search, coordinate input, place card | [find a place](features/find-place.md) | `src/tools/place.js`, `src/combo.js`, `src/geo.js` |

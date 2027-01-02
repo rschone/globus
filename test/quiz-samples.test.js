@@ -21,8 +21,8 @@ const inside = (target, lat, lon) => {
 const all = samples.flatMap((s) => s.questions)
 const the = (title, part) => samples.find((s) => s.title === title).questions.find((q) => q.text.includes(part))
 
-test('eight sets of 8 to 10 questions that pass the check unchanged', () => {
-  assert.equal(samples.length, 8)
+test('nine sets of 8 to 10 questions that pass the check unchanged', () => {
+  assert.equal(samples.length, 9)
   for (const s of samples) {
     assert.ok(s.questions.length >= 8 && s.questions.length <= 10, s.title)
     const { set, errors } = validateSet(s)

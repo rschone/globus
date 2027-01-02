@@ -1,0 +1,42 @@
+/* The stage while a space scene has it: the globe's own furniture would mean nothing there. */
+#stage.in-view :is(#labels, #scale, #cursor, #legend, #rose, #mapbar, #turn-hint) { display: none !important; }
+body.in-space :is(#map-open, .toggles) { display: none; }
+.sp-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sp-label { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; font-size: .85rem; font-weight: 750; line-height: 1.2; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 5px #000; }
+.sp-label.soft { color: #b9c9e0; font-weight: 600; }
+.sp-label.warm { color: #ffd66b; }
+.sp-label.chip { padding: 3px 8px; border-radius: 7px; background: #14263de6; text-shadow: none; }
+.sp-edge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 7px; background: #14263de6; text-shadow: none; pointer-events: none; }
+.sp-edge[hidden], .sp-back[hidden] { display: none; }
+.sp-edge i { width: .7rem; height: .7rem; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.sp-back { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; padding: 6px 10px; border-radius: 10px; background: #14263df2; color: #fff; font-size: .86rem; font-weight: 650; }
+.sp-back p { margin: 0; }
+.sp-back button { min-height: 2.5rem; border: 0; border-radius: 8px; padding: 4px 12px; background: #fff; color: var(--ink); font-weight: 750; }
+.sp-scene:empty, .sp-head:empty { display: none; }
+.sp-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
+.sp-time :is(input, select, button) { min-height: 2.5rem; border: 2px solid var(--line); border-radius: 8px; background: #fff; padding: 4px 8px; font-size: .92rem; font-weight: 650; min-width: 0; }
+.sp-time input { flex: 1 1 9rem; }
+.sp-time select { flex: 1 1 8rem; }
+.sp-time .sp-play { background: var(--ink); border-color: var(--ink); color: #fff; min-width: 6.5rem; }
+.sp-scene { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* What is not to scale, said on every screen. */
+.sp-note { font-size: .86rem; color: var(--muted); }
+.sp-hour { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.sp-hour label { font-weight: 700; }
+.sp-hour input { width: 100%; --c: var(--ink); }
+.sp-warning { font-weight: 750; color: var(--error); }
+.sp-keyline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .88rem; }
+.sp-keyline i { display: inline-block; width: 1.2rem; height: .4rem; border-radius: 2px; background: var(--c); box-shadow: 0 0 0 1px #14263d66; margin-left: 6px; }
+.sp-beams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sp-beams figure { margin: 0; display: grid; align-content: space-between; gap: 2px; background: var(--tint); border-radius: 10px; padding: 8px; }
+.sp-beams svg { width: 100%; height: 5.5rem; }
+.sp-now { font-weight: 750; min-height: 2.9em; }
+.sp-after { display: grid; gap: 6px; }
+.sp-after:empty { display: none; }
+/* The pressed chip keeps its colours inside a card too. */
+.card .chips button[aria-pressed=true] { background: var(--ink); color: #fff; }
+@media (max-width: 800px) and (orientation: portrait) {
+  .sp-switch { flex-wrap: nowrap; overflow-x: auto; }
+  .sp-switch button { flex: none; }
+  .sp-time input { flex-basis: 8rem; }
+}
