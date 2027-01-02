@@ -39,7 +39,7 @@ test('only known messages with known fields come through', () => {
   for (const bad of [undefined, '', 'short-key', 'A'.repeat(101), `${'A'.repeat(21)}!`, 5]) assert.equal(parse({ type: 'join', name: 'Ola', key: bad }), null, String(bad))
   assert.deepEqual(parse({ type: 'rejoin', id: 'p1', key: 'abcdefgh' }), { type: 'rejoin', id: 'p1', key: 'abcdefgh' })
   assert.deepEqual(parse({ type: 'close' }), { type: 'close' })
-  for (const answer of [{ lat: 1, lon: 2 }, { option: 0 }, { value: -3.5 }, { order: [2, 0, 1] }])
+  for (const answer of [{ lat: 1, lon: 2 }, { option: 0 }, { value: -3.5 }, { order: [2, 0, 1] }, { chosen: [2, 0] }])
     assert.deepEqual(event({ type: 'answer', player: 'someone', question: 'q1', answer: { ...answer, result: 9 }, at: 5 }), { type: 'event', event: { type: 'answer', question: 'q1', answer } })
   for (const type of ['start', 'clue', 'reveal', 'next', 'end', 'leave']) assert.deepEqual(event({ type, junk: 1 }), { type: 'event', event: { type } })
   assert.deepEqual(event({ type: 'adjust', player: 'p1', by: -100 }).event, { type: 'adjust', player: 'p1', by: -100 })
@@ -103,4 +103,9 @@ test('the name a teacher asks with, and the words for the new errors', () => {
   for (const name of ['J', '', 'x'.repeat(61), 5]) assert.equal(cleanTeacherName(name), null)
   assert.equal(cleanName('x'.repeat(21)), null)
   for (const code of ['email-accents', 'bad-teacher-name', 'requests-full', 'no-request', 'mail-failed']) assert.ok(ERRORS[code], code)
+})
+
+test('picks of several options: empty, repeated, huge and non-number indexes are no answer', () => {
+  for (const chosen of [[], [0, 0], [10], [-1], ['0'], [1.5], [null], 0, 'ab', { length: 1 }, Array(11).fill(0)])
+    assert.equal(parse({ type: 'event', event: { type: 'answer', question: 'q', answer: { chosen } } }), null, JSON.stringify(chosen))
 })

@@ -9,6 +9,7 @@ import { names } from '../src/quiz/make.js'
 import { places } from '../src/places.js'
 import records from '../src/records/index.js'
 import samples from '../src/quiz/samples.js'
+import states from '../src/quiz/hemispheres.js'
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../public/data/${f}.json`, import.meta.url)))
 const data = makeData({ countries: read('countries'), lakes: read('lakes'), rivers: [], timezones: read('timezones'), elevation: [] })
@@ -20,8 +21,8 @@ const inside = (target, lat, lon) => {
 const all = samples.flatMap((s) => s.questions)
 const the = (title, part) => samples.find((s) => s.title === title).questions.find((q) => q.text.includes(part))
 
-test('seven sets of 8 to 10 questions that pass the check unchanged', () => {
-  assert.equal(samples.length, 7)
+test('eight sets of 8 to 10 questions that pass the check unchanged', () => {
+  assert.equal(samples.length, 8)
   for (const s of samples) {
     assert.ok(s.questions.length >= 8 && s.questions.length <= 10, s.title)
     const { set, errors } = validateSet(s)
@@ -34,11 +35,13 @@ test('seven sets of 8 to 10 questions that pass the check unchanged', () => {
 const rightAnswer = (q) => {
   if (q.type === 'order') return { order: q.correct }
   if (q.target) return q.target
+  if (q.type === 'several') return { chosen: q.correct }
   return q.options ? { option: q.correct } : { value: q.value }
 }
 const wrongAnswer = (q) => {
   if (q.type === 'order') return { order: [...q.correct].reverse() }
   if (q.target) return { lat: -q.target.lat - 40, lon: q.target.lon > 0 ? q.target.lon - 150 : q.target.lon + 150 }
+  if (q.type === 'several') return { chosen: q.options.flatMap((_, i) => (q.correct.includes(i) ? [] : [i])) }
   return q.options ? { option: (q.correct + 1) % q.options.length } : { value: q.value + q.zero + 1 }
 }
 
@@ -109,6 +112,26 @@ test('"Kdo jsem?" has ten riddles and no clue said twice', () => {
   for (const q of who) assert.equal(new Set(q.clues).size, q.clues.length)
 })
 
+test('"Polokoule" has five "choose all" questions that agree with the data of hemispheres', () => {
+  const asked = samples.find((s) => s.title === 'Polokoule').questions
+  assert.equal(asked.length, 10)
+  const several = asked.filter((q) => q.type === 'several')
+  assert.equal(several.length, 5)
+  const marks = { severní: ['lat', 'n'], jižní: ['lat', 's'], východní: ['lon', 'e'], západní: ['lon', 'w'] }
+  for (const q of several) {
+    assert.ok(q.line, q.text)
+    const side = Object.keys(marks).find((word) => q.text.includes(word))
+    if (!side) continue
+    const [axis, mark] = marks[side]
+    q.options.forEach((o, i) => {
+      assert.ok(states[o.text]?.[axis], `${q.text} ${o.text}`)
+      assert.equal(states[o.text][axis] === mark, q.correct.includes(i), `${q.text} ${o.text}`)
+      const c = data.countries.find((x) => x.name === o.text)
+      assert.deepEqual([o.lat, o.lon], [c.lat, c.lon], o.text)
+    })
+  }
+})
+
 test('no answer is given away by an earlier question of its set', () => {
   // "1 603" is the number 1603.
   const plain = (t) => t.replace(/(\d)\s(?=\d{3})/g, '$1').toLocaleLowerCase('cs')
@@ -117,7 +140,8 @@ test('no answer is given away by an earlier question of its set', () => {
     for (const q of set.questions) {
       const where = `${set.title}: ${q.text} ${q.clues?.[0] ?? ''}`
       if (q.type === 'number') assert.doesNotMatch(seen, new RegExp(`(?<![\\d,])${String(q.value).replace('.', ',')}(?![\\d]|,\\d)`), where)
-      if (q.options) assert.ok(!seen.includes(plain(q.options[q.correct].text)), where)
+      // Reading a state's name tells nothing about where it lies.
+      if (q.type === 'choice' || q.by === 'choice') assert.ok(!seen.includes(plain(q.options[q.correct].text)), where)
       if (q.type === 'clues' && q.target) assert.ok(!seen.includes(plain(q.target.name)), where)
       for (const item of q.items ?? []) if (item.note) assert.ok(!seen.includes(plain(item.note)), `${where} ${item.note}`)
       seen += ` ${plain([q.text, q.explain, ...(q.clues ?? []), ...(q.items ?? []).flatMap((i) => [i.text, i.note ?? ''])].join(' '))}`

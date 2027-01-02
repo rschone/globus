@@ -2,11 +2,16 @@
 import { EARTH_RADIUS, normLon, toXYZ } from '../geo.js'
 import RIVERS from './river-names.js'
 
-export const TYPES = ['globe', 'choice', 'number', 'order', 'clues']
+export const TYPES = ['globe', 'choice', 'number', 'order', 'clues', 'several']
+
+/** Said with every question of type `several`; it must not depend on how many answers are right. */
+export const SEVERAL_HINT = 'Vyber všechny správné. Může jich být víc.'
+/** A question's line on the globe, shown with the answer only. */
+export const LINES = ['equator', 'prime']
 
 export const LIMITS = {
   questions: 40, title: 100, text: 200, explain: 300, option: 80, unit: 20, name: 100, map: 40,
-  minOptions: 2, maxOptions: 6, minSeconds: 10, maxSeconds: 300,
+  minOptions: 2, maxOptions: 6, minSeveral: 3, minSeconds: 10, maxSeconds: 300,
   minItems: 3, maxItems: 6, note: 40, end: 40, minClues: 2, maxClues: 5, clue: 160,
 }
 
@@ -34,6 +39,7 @@ export function blank(type) {
   const base = { id: newId(), type, text: '', map: null, names: false, explain: '', seconds: null }
   if (type === 'globe') return { ...base, target: { lat: 0, lon: 0 }, full: 100, zero: 1000 }
   if (type === 'choice') return { ...base, options: [{ text: '' }, { text: '' }], correct: 0 }
+  if (type === 'several') return { ...base, options: [{ text: '' }, { text: '' }, { text: '' }], correct: [0] }
   if (type === 'order') return { ...base, items: [{ text: '' }, { text: '' }, { text: '' }], correct: [0, 1, 2], from: '', to: '' }
   if (type === 'clues') return { ...base, clues: ['', ''], by: 'globe', target: { lat: 0, lon: 0 }, full: 100, zero: 1000 }
   return { ...base, value: 0, unit: '', full: 0, zero: 10 }
@@ -43,6 +49,14 @@ export function blank(type) {
 export const answerType = (question) => (question?.type === 'clues' ? question.by : question?.type)
 
 const isPermutation = (v, n) => Array.isArray(v) && v.length === n && new Set(v).size === n && v.every((i) => Number.isInteger(i) && i >= 0 && i < n)
+
+/** One or more different indexes below `n`, sorted, or null. */
+function indexes(v, n) {
+  if (!Array.isArray(v) || !v.length || v.length > n) return null
+  const list = Array.from(v)
+  if (new Set(list).size !== list.length || !list.every((i) => Number.isInteger(i) && i >= 0 && i < n)) return null
+  return list.sort((a, b) => a - b)
+}
 
 /** A trimmed string of `min` to `max` characters, or undefined. */
 function str(v, max, min = 0) {
@@ -57,6 +71,26 @@ function tolerance(q, out, fail) {
   if (!isNumber(q.zero) || q.zero < 0) fail('zero', 'Mez pro nula bodů musí být číslo od nuly výš.')
   else if (isNumber(q.full) && q.zero <= q.full) fail('zero', 'Mez pro nula bodů musí být větší než mez pro plný počet.')
   else out.zero = q.zero
+}
+
+/** Checked options, or null when there are not `min` to `maxOptions` of them. */
+function options(q, fail, min) {
+  const list = q.options
+  if (!Array.isArray(list) || list.length < min || list.length > LIMITS.maxOptions) {
+    fail('options', `Možností musí být ${min} až ${LIMITS.maxOptions}.`)
+    return null
+  }
+  const seen = new Set()
+  return Array.from(list, (o) => {
+    const text = str(o?.text, LIMITS.option, 1)
+    if (!text) return fail('options', `Každá možnost potřebuje text, nejvýš ${LIMITS.option} znaků.`)
+    const same = text.toLocaleLowerCase('cs').replace(/\s+/g, ' ')
+    if (seen.has(same)) fail('options', `Možnost „${text}“ je tu dvakrát.`)
+    seen.add(same)
+    if (o.lat == null && o.lon == null) return { text }
+    if (!isLat(o.lat) || !isLon(o.lon)) return fail('options', `Místo u možnosti „${text}“ má souřadnice mimo rozsah.`)
+    return { text, lat: o.lat, lon: o.lon }
+  })
 }
 
 const checks = {
@@ -75,22 +109,18 @@ const checks = {
     tolerance(q, out, fail)
   },
   choice(q, out, fail) {
-    const list = q.options
-    if (!Array.isArray(list) || list.length < LIMITS.minOptions || list.length > LIMITS.maxOptions)
-      return fail('options', `Možností musí být ${LIMITS.minOptions} až ${LIMITS.maxOptions}.`)
-    const seen = new Set()
-    out.options = Array.from(list, (o) => {
-      const text = str(o?.text, LIMITS.option, 1)
-      if (!text) return fail('options', `Každá možnost potřebuje text, nejvýš ${LIMITS.option} znaků.`)
-      const same = text.toLocaleLowerCase('cs').replace(/\s+/g, ' ')
-      if (seen.has(same)) fail('options', `Možnost „${text}“ je tu dvakrát.`)
-      seen.add(same)
-      if (o.lat == null && o.lon == null) return { text }
-      if (!isLat(o.lat) || !isLon(o.lon)) return fail('options', `Místo u možnosti „${text}“ má souřadnice mimo rozsah.`)
-      return { text, lat: o.lat, lon: o.lon }
-    })
-    if (!Number.isInteger(q.correct) || q.correct < 0 || q.correct >= list.length) fail('correct', 'Vyber správnou možnost.')
+    out.options = options(q, fail, LIMITS.minOptions)
+    if (!out.options) return
+    if (!Number.isInteger(q.correct) || q.correct < 0 || q.correct >= out.options.length) fail('correct', 'Vyber správnou možnost.')
     else out.correct = q.correct
+  },
+  several(q, out, fail) {
+    out.options = options(q, fail, LIMITS.minSeveral)
+    if (!out.options) return
+    const chosen = indexes(q.correct, out.options.length)
+    if (!chosen) fail('correct', 'Označ aspoň jednu správnou odpověď.')
+    else if (chosen.length === out.options.length) fail('correct', 'Aspoň jedna možnost musí být špatná.')
+    else out.correct = chosen
   },
   number(q, out, fail) {
     if (!isNumber(q.value)) fail('value', 'Správná odpověď musí být číslo.')
@@ -151,6 +181,8 @@ function extras(q, out, fail) {
   if (rivers.has(q.show?.river)) out.show = { river: q.show.river }
   if (q.borders != null && typeof q.borders !== 'boolean') fail('borders', 'Nastavení hranic států není v pořádku.')
   else if (q.borders) out.borders = true
+  if (q.line != null && !LINES.includes(q.line)) fail('line', 'Nastavení dělicí čáry není v pořádku.')
+  else if (q.line != null) out.line = q.line
 }
 
 function cleanQuestion(q, fail) {
@@ -227,6 +259,10 @@ export function parseNumber(text) {
 export function cleanAnswer(question, answer) {
   if (!isObject(answer)) return null
   const type = answerType(question)
+  if (type === 'several') {
+    const chosen = indexes(answer.chosen, question.options.length)
+    return chosen ? { chosen } : null
+  }
   if (type === 'order') return isPermutation(answer.order, question.items.length) ? { order: [...answer.order] } : null
   if (type === 'globe')
     return isLat(answer.lat) && isNumber(answer.lon) ? { lat: answer.lat, lon: normLon(answer.lon) } : null
@@ -254,6 +290,13 @@ function closeness(off, full, zero) {
 
 const scored = (score, more) => ({ score, correct: score === 1, ...more })
 
+// A wrong pick costs as much as a right one brings, so ticking everything does not pay.
+function gradeSeveral(chosen, correct) {
+  const right = chosen.filter((i) => correct.includes(i)).length
+  const wrong = chosen.length - right
+  return scored(Math.max(0, (right - wrong) / correct.length), { right, wrong })
+}
+
 // A random order gets about half of the pairs and one item right, so neither is worth anything.
 function gradeOrder(order, correct) {
   const rank = []
@@ -280,6 +323,7 @@ export function grade(question, answer, { inside, distance } = {}) {
   const type = answerType(question)
   if (type === 'choice') return scored(a.option === question.correct ? 1 : 0)
   if (type === 'order') return gradeOrder(a.order, question.correct)
+  if (type === 'several') return gradeSeveral(a.chosen, question.correct)
   if (type === 'number') {
     const diff = a.value - question.value
     return scored(closeness(Math.abs(diff), question.full, question.zero), { diff })
@@ -358,7 +402,7 @@ export function publicQuestion(question, seed, { hideRiver = false } = {}) {
   if (type === 'number') out.unit = question.unit
   if (type === 'order') Object.assign(out, { from: question.from, to: question.to, items: mixed(question.items, question.correct, seed) })
   if (type === 'clues') Object.assign(out, { by: question.by, clueCount: question.clues.length })
-  if (answerType(question) === 'choice') out.options = shuffled(question.options.map((o, i) => ({ i, text: o.text })), seed)
+  if (['choice', 'several'].includes(answerType(question))) out.options = shuffled(question.options.map((o, i) => ({ i, text: o.text })), seed)
   return out
 }
 

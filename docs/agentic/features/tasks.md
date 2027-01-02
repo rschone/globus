@@ -5,7 +5,7 @@
 ## What the user can do
 
 - Play a ready set, or an own one, alone or in teams on one screen; change a copy of a ready set.
-- Build a set: "Najdi na glóbu", "Najdi souřadnice", "Vyber z možností", "Tipni číslo", "Seřaď", "Hádej podle nápověd"; reorder, try one question, delete with undo.
+- Build a set: "Najdi na glóbu", "Najdi souřadnice", "Vyber z možností", "Vyber všechny správné", "Tipni číslo", "Seřaď", "Hádej podle nápověd"; reorder, try one question, delete with undo.
 - Fill a question from a place of the app, a record list, the distance or the time difference of two places.
 - Share a set as a link, and save a set that came by a link.
 - "Sestavit sadu": a whole set from a theme, region, level and count, shown with its answers before it is saved.
@@ -15,13 +15,14 @@
 
 ```
 Set      = { v: 1, title, questions: Question[] }        // 1 to 40
-Question = { id, type, text, map, names, explain, seconds, view?, show?, borders?, ...by type }
+Question = { id, type, text, map, names, explain, seconds, view?, show?, borders?, line?, ...by type }
   globe:  target: { name?, kind?, lat, lon }, full, zero   // km
   choice: options: [{ text, lat?, lon? }] (2 to 6), correct: index
+  several: options as in choice (3 to 6), correct: sorted indices, at least 1 and not all
   number: value, unit, full, zero                          // in the unit
   order:  items: [{ text, note?, lat?, lon? }] (3 to 6), correct: indices first to last, from, to
   clues:  clues: string[] (2 to 5, hardest first), by: 'globe' | 'choice', then the fields of that type
-Answer   = { lat, lon } | { option: index in the stored order } | { value } | { order: item indices }
+Answer   = { lat, lon } | { option: index in the stored order } | { chosen: option indices } | { value } | { order: item indices }
 Result   = { score: 0..1, correct, km?, dLat?, dLon?, diff?, inside?, right? }
 ```
 
@@ -35,9 +36,18 @@ Result   = { score: 0..1, correct, km?, dLat?, dLon?, diff?, inside?, right? }
 | `view` | `{ lat, lon, altitude }`: where the globe starts; altitude clamped to 0.01 to 1.2 (1 is the whole Earth). Without it the set's common view, else the whole Earth |
 | `show` | `{ river }`: a river highlighted while the question is open; only names of `src/quiz/river-names.js`, an unknown one is dropped |
 | `borders` | `true`: state borders drawn over a map that has none |
+| `line` | `'equator'` or `'prime'` (the prime meridian with the 180th): drawn with the answer only |
 | `note` of an item | its value, shown only after the answer |
 
 `answerType` in `src/quiz/model.js` says how a question is answered: its type, or `by` for clues.
+
+## Choose all that are right
+
+- Type `several`. Score is (right chosen minus wrong chosen) divided by the number of right ones, never below 0, so ticking everything does not pay; `correct` only when exactly right.
+- Before the answer nothing tells how many are right: the options are mixed by the seed, and the screens and the builder's default say `SEVERAL_HINT` ("Vyber všechny správné. Může jich být víc.").
+- A pupil toggles the tiles and presses "Potvrdit"; an empty choice cannot be sent. After the answer each tile says in words and signs whether it was right and chosen, right and missed, or wrong and chosen.
+- On the globe an option named like a state is coloured as its area: right ones one colour, wrongly chosen ones another. With `line`, the dividing line is drawn strong.
+- The builder has the form of "Vyber z možností" with ticks; it has no control for `line` and cannot fill the question from a record list. `src/quiz/options.js` keeps the ticks on their options when they are mixed or one is removed.
 
 ## View, river and borders
 
@@ -89,13 +99,15 @@ Limits and checks are in `validateSet`. It rebuilds a set from known fields only
 | `src/quiz/make.js` | question generators from record lists and places, ordering, clue drafts |
 | `src/quiz/reach.js` | distance from a tap to an area's edge or a river's line |
 | `src/quiz/samples.js` | ready sets |
+| `src/quiz/hemispheres.js` | generated: the states on each side of the equator and the prime meridian |
+| `src/quiz/options.js` | mixing and removing options, the right ones in words |
 | `src/quiz/compose.js` | puts a set together: `available`, `composeSet`, `another` |
 | `src/quiz/drafts.js` | own sets in the browser: `store`, `addQuestion`, `dropQuestion` |
 | `src/quiz/add.js`, `src/quiz/add.css` | the "Přidat do úlohy" button and form on the card of a place |
 | `src/quiz/play.js`, `src/quiz/play-logic.js`, `src/quiz/play.css` | the running game, its globe drawing and the unfinished run |
 | `src/quiz/build.js`, `src/quiz/build.css` | the builder of one draft; it shows the area or river of a target, or a ring of `full` around a point |
 
-`model`, `codec`, `session`, `channel`, `make`, `samples`, `compose`, `drafts`, `reach` and `play-logic` have no DOM.
+`model`, `codec`, `session`, `channel`, `make`, `samples`, `compose`, `drafts`, `reach`, `options`, `hemispheres` and `play-logic` have no DOM.
 
 ## Modes
 
@@ -116,8 +128,17 @@ The game takes the whole panel: tabs, map menu and name switches are hidden unti
 - Questions about rivers use the terrain map: on the water map the currents cover them.
 - An explanation must not give away a later answer of the same set.
 
+## States and hemispheres
+
+`src/quiz/hemispheres.js` says for each state of the quiz, by level, whether it lies whole north or south of the equator and east or west of the prime meridian, or on both sides. `scripts/build-hemispheres.mjs` writes it from `public/data/countries.json`; do not edit it by hand.
+
+- A state is left out of an axis when its edge is within 1° of the line, when it reaches 180° (longitude), or by `LEFT_OUT` (far territories).
+- "On both sides" is marked only for the states listed in `ACROSS`, where a pupil can know it.
+- A made question has four options (easy) or five (hard), one to three right, and its explanation says where each wrong one lies.
+
 ## A set put together by the app
 
+- "Vyber všechny správné" comes only as a hemisphere question (`fromHemisphere` in `make.js`), for the theme of states or the mix over the whole world, at most one in ten questions.
 - The form offers 5, 10, 15 or 20 questions; `available` says how many a choice can give; a few choices at times come out one short.
 - The names it may use are pools in `src/quiz/compose.js`, by level. A place added to the app is not used until it is in one.
 - A place is the subject of one question of a set only, and no type fills more than half of it.
@@ -150,7 +171,7 @@ The same sets and rules with children on their own devices: [live game](live.md)
 
 ## Tests
 
-`test/quiz-model.test.js`, `test/quiz-codec.test.js`, `test/quiz-session.test.js`, `test/quiz-make.test.js`, `test/quiz-samples.test.js`, `test/quiz-play.test.js`, `test/quiz-reach.test.js`, `test/quiz-compose.test.js`, `test/quiz-drafts.test.js`. The builder and the screens have none: check them in a browser.
+`test/quiz-model.test.js`, `test/quiz-codec.test.js`, `test/quiz-session.test.js`, `test/quiz-make.test.js`, `test/quiz-samples.test.js`, `test/quiz-play.test.js`, `test/quiz-reach.test.js`, `test/quiz-compose.test.js`, `test/quiz-drafts.test.js`, `test/quiz-options.test.js`, `test/quiz-hemispheres.test.js`. The builder and the screens have none: check them in a browser.
 
 ## Extending
 

@@ -128,6 +128,7 @@ const set = {
     q('timed', 'choice', { options, correct: 1, seconds: 10 }),
     q('hintmap', 'clues', { clues: ['jedna', 'dvě', 'tři'], by: 'globe', target: russia, ...where }),
     q('hintpick', 'clues', { clues: ['jedna', 'dvě'], by: 'choice', options, correct: 2 }),
+    q('many', 'several', { options, correct: [0, 2], line: 'equator' }),
   ],
 }
 const answerFor = (question, n) => {
@@ -135,6 +136,11 @@ const answerFor = (question, n) => {
   // The fifth child, who drops, is right on Russia: its points have to be there after it returns.
   if (type === 'globe') return n === 4 ? { lat: 61, lon: 96 } : { lat: (n * 7) % 80, lon: (n * 23) % 180 }
   if (type === 'choice') return { option: n % question.options.length }
+  // Exactly right, half right, everything and wrong, by the place of the option's text.
+  if (type === 'several') {
+    const chosen = (texts) => ({ chosen: question.options.filter((o) => texts.includes(o.text)).map((o) => o.i) })
+    return chosen([['první', 'třetí'], ['první'], ['první', 'druhá', 'třetí', 'čtvrtá'], ['druhá']][n % 4])
+  }
   if (type === 'number') return { value: 10 + (n % 10) }
   return { order: [[0, 1, 2], [2, 1, 0], [1, 0, 2]][n % 3] }
 }
@@ -293,6 +299,18 @@ async function play() {
     await shown('reveal', expected)
   }
   await next()
+  assert.equal(id(), 'many')
+  for (const bad of [[], [0, 0], [9], [4], ['0'], Array(5000).fill(0)]) cheat.event({ type: 'answer', question: 'many', answer: { chosen: bad } })
+  cheat.event({ type: 'answer', question: 'many', answer: { option: 0 } })
+  await sleep(200)
+  check(!host.view.answered.includes(cheat.welcome.id), 'a broken answer to "several" does not count')
+  await answers(playing())
+  await shown('reveal', 'many')
+  const given = Object.values(host.view.answers)
+  check([100, 50, 0].every((p) => given.some((a) => a.result.score * 100 === p)) && host.view.solution.correct.length === 2,
+    '"several": right, half right and nothing, and the host gets the answers')
+
+  await next()
   await Promise.all([host, ...playing()].map((s) => s.until(() => s.view.phase === 'done', 'the end')))
   check(host.view.standings.length === CHILDREN && host.view.summary.length === set.questions.length, 'podium and summary')
 
@@ -304,7 +322,7 @@ async function play() {
       // A child's own answer may hold a `value`.
       const text = JSON.stringify({ ...v, mine: null })
       assert.ok(v.solution === null && v.answers === null && v.standings === null, 'a solution before the reveal')
-      assert.ok(!text.includes(`TAJNE-${v.question.id}`) && !/"(target|correct|value)"/.test(text), `a hint: ${text.slice(0, 200)}`)
+      assert.ok(!text.includes(`TAJNE-${v.question.id}`) && !/"(target|correct|value|line)"/.test(text), `a hint: ${text.slice(0, 200)}`)
     }
   check(true, `none of ${early} views of a running question holds the solution`)
 

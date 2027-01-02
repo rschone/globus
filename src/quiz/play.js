@@ -7,9 +7,9 @@ import { areaFill, dot, line, pieces } from '../globe.js'
 import { EARTH_RADIUS, formatPoint, fromXYZ, km, toXYZ } from '../geo.js'
 import place from '../tools/place.js'
 import { localChannel } from './channel.js'
-import { answerType, commonView, parseNumber, points } from './model.js'
+import { SEVERAL_HINT, answerType, commonView, parseNumber, points } from './model.js'
 import {
-  aboutSame, amountText, averageText, borderPairs, coordError, crowdFit, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, pointsText, praise,
+  aboutSame, amountText, dividingLine, optionState, revealView, severalText, averageText, borderPairs, coordError, crowdFit, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, pointsText, praise,
   saveRun, secondsLeft, sentence, withoutMouth,
 } from './play-logic.js'
 import { measurer } from './reach.js'
@@ -31,6 +31,8 @@ const TEAM_COLORS = [
 ]
 const TIP = '#1257a6'
 const RIGHT = '#0f7a34'
+/** A state chosen by mistake. */
+const WRONG = '#c2410c'
 /** A river a question points at. */
 const ASKED = '#d6006e'
 const BORDER = '#3b2f4a'
@@ -70,7 +72,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   let areas
   let rivers
   /** What this screen holds and the game does not: the chosen team and the answer not yet confirmed. */
-  const ui = { team: null, pin: null, number: '', order: null, teams: [], shownAt: '', token: null, timeUp: false, fixing: false }
+  const ui = { team: null, pin: null, number: '', order: null, chosen: [], teams: [], shownAt: '', token: null, timeUp: false, fixing: false }
 
   const status = h('p', { className: 'qp-sr', role: 'status' })
   const screen = h('div', { className: 'qp-screen' })
@@ -94,6 +96,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   stage.querySelector('#labels').after(layer)
   let marked = []
   const controls = ['#view', '#rose', '#scale', '#legend', '#mapbar'].map((s) => stage.querySelector(s))
+  let turnHint = null
   function writeMarks(list) {
     marked = list.map((m) => {
       const el = h('span', { className: `qp-mark${m.on ? ' on' : ''}`, textContent: m.name })
@@ -119,7 +122,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       return shown
     })
     const origin = stage.getBoundingClientRect()
-    const blocked = controls.map((el) => el.getBoundingClientRect()).filter((r) => r.width)
+    const blocked = [...controls, turnHint].filter(Boolean).map((el) => el.getBoundingClientRect()).filter((r) => r.width)
       .map((r) => [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top])
     for (const m of seen) { m.w = m.el.offsetWidth; m.h = m.el.offsetHeight }
     placeLabels(seen, blocked, W, H).forEach(({ left, top, lead }, i) => {
@@ -218,6 +221,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     document.querySelector(`[name=map][value="${CSS.escape(id)}"]`)?.click()
   }
   const clearGlobe = () => {
+    turnHint?.remove()
+    turnHint = null
     ui.drawn = null
     globe.setOverlay('quiz')
     globe.setOverlay('quiz-map')
@@ -290,6 +295,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     ui.pin = null
     ui.number = ''
     ui.order = null
+    ui.chosen = []
     ui.timeUp = false
     ui.token = null
     clearGlobe()
@@ -336,6 +342,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     const pins = []
     const shown = []
     const see = (p) => shown.push([p.lon, p.lat])
+    // The places of a question with several right answers: right, wrongly chosen, the rest.
+    const groups = [[], [], []]
 
     if (answerType(solution) === 'globe') {
       const { target } = solution
@@ -381,6 +389,26 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         pins.push({ name: narrow ? String(pos + 1) : `${pos + 1}. ${text}`, lat: item.lat, lon: item.lon, color: RIGHT, on: narrow })
         see(item)
       }
+    } else if (answerType(solution) === 'several') {
+      const picked = tips.flatMap((t) => t.answer.chosen)
+      for (const [pos, { i }] of options.entries()) {
+        const o = solution.options[i]
+        const right = solution.correct.includes(i)
+        const taken = picked.includes(i)
+        // An option named like a state is coloured as its whole area.
+        const country = app.data.countries.find((c) => c.name === o.text)
+        if (country && (right || taken)) marks.push(...areaFill(country.polys, { color: right ? RIGHT : WRONG, opacity: 0.45 }))
+        const at = o.lat === undefined ? country : o
+        if (!at) continue
+        const who = tips.filter((t) => teamIndex(t.id) >= 0 && t.answer.chosen.includes(i)).map((t) => teamIndex(t.id) + 1).sort()
+        const color = right ? RIGHT : taken ? WRONG : TILES[pos].color
+        // Six full names would not fit on a small globe; the shape says which tile it is.
+        const text = stage.clientWidth < 600 ? '' : o.text.length > 32 ? `${o.text.slice(0, 30).trimEnd()}…` : o.text
+        marks.push(...dot(at.lat, at.lon, color, 0.012))
+        pins.push({ name: `${right ? '✓ ' : taken ? '✗ ' : ''}${TILES[pos].mark}${text && ` ${text}`}${who.length ? ` (${who.join(', ')})` : ''}`, lat: at.lat, lon: at.lon, color })
+        see(at)
+        groups[right ? 0 : taken ? 1 : 2].push([at.lon, at.lat])
+      }
     } else if (answerType(solution) === 'choice') {
       for (const [pos, { i }] of options.entries()) {
         const o = solution.options[i]
@@ -395,8 +423,18 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         see(o)
       }
     }
-    globe.setOverlay('quiz', marks)
-    writeMarks(pins.sort((a, b) => !!b.on - !!a.on || (b.color === RIGHT) - (a.color === RIGHT)))
+    const draw = (near) => {
+      const divide = dividingLine(solution.line, near)
+      if (divide) {
+        marks.push(...divide.paths.flatMap((path) => line(path, '#111827', 5)))
+        pins.push({ name: divide.name, ...divide.at, color: '#111827' })
+      }
+      globe.setOverlay('quiz', marks)
+      writeMarks(pins.sort((a, b) => !!b.on - !!a.on || (b.color === RIGHT) - (a.color === RIGHT)))
+    }
+    const several = answerType(solution) === 'several'
+    // With several places the line is named where the view turns out to look.
+    if (!several) draw()
     // An answer without a place still shows the whole of its river.
     if (!shown.length) {
       for (const p of (await extras)?.flat() ?? []) shown.push(p)
@@ -406,6 +444,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     // Measured after the panel has its new content, and with the legend back.
     requestAnimationFrame(() => {
       if (token !== ui.token || dead) return
+      if (several) return faceSeveral(solution, groups, draw)
       // Room for the labels, which reach past their points.
       const frame = place.frame.call({ app })
       const widest = Math.max(0, ...marked.map((m) => m.el.offsetWidth))
@@ -429,6 +468,24 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     })
   }
 
+  /** Turns the whole globe to the answers of a question with several, and says so when a right one stays behind. */
+  function faceSeveral(solution, groups, draw) {
+    const [W, H] = [stage.clientWidth, stage.clientHeight]
+    const origin = stage.getBoundingClientRect()
+    const rects = (list) => list.map((el) => el?.getBoundingClientRect()).filter((r) => r?.width)
+      .map((r) => [r.left - origin.left, r.top - origin.top, r.right - origin.left, r.bottom - origin.top])
+    const screen = { width: W, height: H, cx: W / 2 - (globe.camera.view?.offsetX ?? 0), cy: H / 2, dist: globe.home, fov: globe.camera.fov }
+    let view = revealView(groups, solution.line, { ...screen, covers: rects(controls) })
+    if (view.seen[0].includes(false)) {
+      const states = solution.correct.every((i) => app.data.countries.some((c) => c.name === solution.options[i].text))
+      turnHint = h('p', { className: 'qp-turn', role: 'status' }, `Otoč glóbus, další správné ${states ? 'státy' : 'místa'} jsou na druhé straně.`)
+      stage.append(turnHint)
+      view = revealView(groups, solution.line, { ...screen, covers: rects([...controls, turnHint]) })
+    }
+    draw(view)
+    globe.flyTo(view.lat, view.lon, 1)
+  }
+
   /* ---------------- pieces of the screens ---------------- */
 
   const heading = (v) => h('h2', { className: `qp-question${v.question.text.length > 90 ? ' long' : ''}`, tabIndex: -1, 'data-focus': '' }, v.question.text)
@@ -439,22 +496,30 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   }
 
   /** The tiles of a question. With `solution`, the right one is marked and `chosen` too. */
-  function tiles(v, { onPick, solution, chosen, who, count, display = false } = {}) {
+  function tiles(v, { onPick, solution, chosen, who, count, display = false, many = false } = {}) {
     const { options } = v.question
+    const several = v.question.type === 'several'
     const long = options.some((o) => o.text.length > 24) ? ' long' : ''
-    return h('div', { className: `qp-tiles${options.length === 3 ? '' : ' pairs'}${long}`, role: 'group', 'aria-label': 'Možnosti' }, ...options.map(({ i, text }, pos) => {
-      const right = solution && i === solution.correct
-      const mine = chosen === i
-      const note = solution ? [right && '✓ Správně', mine && (right ? 'tvoje volba' : '✗ Tvoje volba')].filter(Boolean).join(', ') : ''
+    return h('div', { className: `qp-tiles${options.length === 3 ? '' : ' pairs'}${long}${several ? ' many' : ''}${solution ? ' result' : ''}`, role: 'group', 'aria-label': 'Možnosti' }, ...options.map(({ i, text }, pos) => {
+      const right = solution && (several ? solution.correct.includes(i) : i === solution.correct)
+      const mine = several ? Boolean(chosen?.includes(i)) : chosen === i
+      const note = !solution ? ''
+        : several ? { hit: '✓ Správně, vybráno', missed: chosen ? '✓ Správně, chybělo' : '✓ Správně', wrong: '✗ Špatně vybráno' }[optionState(i, solution.correct, chosen)] ?? ''
+          : [right && '✓ Správně', mine && (right ? 'tvoje volba' : '✗ Tvoje volba')].filter(Boolean).join(', ')
       const el = h(solution || display ? 'div' : 'button', { className: `qp-tile${right ? ' right' : ''}${solution && !right ? ' other' : ''}${mine ? ' mine' : ''}` },
         shape(pos),
         h('span', { className: 'qp-sr' }, `${TILES[pos].name}: `),
+        many && h('span', { className: 'qp-tick', 'aria-hidden': 'true' }, '✓'),
         h('span', { className: 'qp-tile-text' }, text),
         note && h('span', { className: 'qp-tile-note' }, note),
         count && h('span', { className: 'qp-tile-count' }, count(i)),
         who && h('span', { className: 'qp-who' }, ...who(i).flatMap((id) => [badge(id), h('span', { className: 'qp-sr' }, ui.teams[teamIndex(id)].name)])))
       el.style.setProperty('--c', TILES[pos].color)
-      if (!solution && !display) Object.assign(el, { type: 'button', onclick: () => onPick(i) })
+      if (!solution && !display) {
+        Object.assign(el, { type: 'button', onclick: () => onPick(i, el) })
+        el.dataset.key = `o${i}`
+        if (many) el.setAttribute('aria-pressed', String(ui.chosen.includes(i)))
+      }
       return el
     }))
   }
@@ -611,6 +676,16 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     confirm = pinChanged = null
     const by = answerType(q)
     if (by === 'choice') return [tiles(v, { onPick: (i) => send({ option: i }) })]
+    if (by === 'several') {
+      const go = button('Potvrdit', () => confirm(), { className: 'qp-main', 'data-key': 'ok', disabled: !ui.chosen.length })
+      confirm = () => { if (ui.chosen.length) send({ chosen: [...ui.chosen].sort((a, b) => a - b) }) }
+      const toggle = (i, el) => {
+        ui.chosen = ui.chosen.includes(i) ? ui.chosen.filter((x) => x !== i) : [...ui.chosen, i]
+        el.setAttribute('aria-pressed', String(ui.chosen.includes(i)))
+        go.disabled = !ui.chosen.length
+      }
+      return [h('p', { className: 'qp-hint' }, SEVERAL_HINT), tiles(v, { onPick: toggle, many: true }), h('div', { className: 'qp-actions' }, go)]
+    }
     if (by === 'order') {
       confirm = () => send({ order: ui.order ?? q.items.map((x) => x.i) })
       return [
@@ -667,6 +742,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       return [`Tip ${amountText(answer.value, solution.unit)}, ${off}`]
     }
     if (by === 'choice') return [`Volba: ${solution.options[answer.option].text}`, ...clues]
+    if (by === 'several') return [severalText(solution.correct, answer.chosen)]
     const measured = measure(solution.target, answer)
     const river = solution.target.kind === 'river'
     const away = result.km < 1 ? 'méně než 1 km' : km(result.km)
@@ -685,6 +761,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     const by = answerType(q)
     if (by === 'order') return q.correct.map((i, pos) => `${pos + 1}. ${q.items[i].text}`).join(', ')
     if (by === 'globe') return q.target.name ?? formatPoint(q.target)
+    if (by === 'several') return q.correct.map((i) => q.options[i].text).join(', ')
     return by === 'choice' ? q.options[q.correct].text : amountText(q.value, q.unit)
   }
 
@@ -701,7 +778,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         ...lines.map((l) => h('p', {}, l)),
         entry?.points > 0 && h('p', { className: 'qp-points' }, `+ ${pointsText(entry.points)}`)),
       q.type === 'order' ? orderResult(q, { given: entry?.answer.order })
-        : answerType(q) === 'choice' ? tiles(v, { solution: q, chosen: entry?.answer.option }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
+        : ['choice', 'several'].includes(answerType(q)) ? tiles(v, { solution: q, chosen: q.type === 'several' ? entry?.answer.chosen : entry?.answer.option }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
       q.type === 'clues' && clueList(q.clues),
       q.explain && h('p', { className: 'qp-explain' }, q.explain),
     ]
@@ -727,6 +804,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       ui.pin = null
       ui.number = ''
       ui.order = null
+      ui.chosen = []
       globe.setOverlay('quiz')
       render()
       screen.querySelector('.qp-turn')?.focus({ preventScroll: true })
@@ -738,6 +816,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       ui.number = ''
       // The next team must not see how this one sorted.
       ui.order = null
+      ui.chosen = []
       globe.setOverlay('quiz')
       // Chosen before sending, which draws the screen again.
       ui.team = ids.map((_, k) => ids[(ids.indexOf(team) + 1 + k) % ids.length]).find((id) => id !== team && !v.answered.includes(id)) ?? team
@@ -767,7 +846,10 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
 
   function hostReveal(v) {
     const q = v.solution
-    const chose = (i) => v.players.filter((p) => v.answers[p.id]?.answer.option === i).map((p) => p.id)
+    const chose = (i) => v.players.filter((p) => {
+      const a = v.answers[p.id]?.answer
+      return a?.option === i || a?.chosen?.includes(i)
+    }).map((p) => p.id)
     status.textContent = `${sentence(`Správně je: ${truth(q)}`)} ${v.standings.map((r) => `${r.name}: ${pointsText(r.points)}`).join(', ')}.`
     const adjust = (r, by, text) => button(text, () => channel.send({ type: 'adjust', player: r.id, by }), { className: 'qp-adjust', 'data-key': `a${r.id}${by}`, 'aria-label': `${r.name}: ${by > 0 ? 'přidat' : 'ubrat'} 10 bodů` })
     // One list holds the standings and what each team answered, so that it all fits on the wall.
@@ -791,7 +873,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       top(`Otázka ${v.index + 1} z ${v.total}`, v.index + 1, v.total),
       heading(v),
       q.type === 'order' ? orderResult(q, { who: (pos, i) => v.players.filter((p) => v.answers[p.id]?.answer.order[pos] === i).map((p) => p.id) })
-        : answerType(q) === 'choice' ? tiles(v, { solution: q, who: chose }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
+        : ['choice', 'several'].includes(answerType(q)) ? tiles(v, { solution: q, who: chose }) : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, truth(q))),
       q.type === 'clues' && clueList(q.clues),
       q.explain && h('p', { className: 'qp-explain' }, q.explain),
       h('ol', { className: `qp-standings${q.type === 'order' || q.type === 'clues' ? ' qp-compact' : ''}`, 'aria-label': 'Pořadí' }, ...v.standings.map(row)),
@@ -899,7 +981,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     const value = parseNumber(ui.number)
     const by = answerType(q)
     // A list nobody has touched is not an answer.
-    const answer = by === 'globe' ? ui.pin : by === 'order' ? ui.order && { order: ui.order } : by === 'number' && value !== null ? { value } : null
+    const answer = by === 'several' ? ui.chosen.length ? { chosen: [...ui.chosen].sort((a, b) => a - b) } : null : by === 'globe' ? ui.pin : by === 'order' ? ui.order && { order: ui.order } : by === 'number' && value !== null ? { value } : null
     if (answer) channel.send({ type: 'answer', player: SOLO, question: q.id, answer, at: Date.now() })
     channel.send({ type: 'reveal' })
   }

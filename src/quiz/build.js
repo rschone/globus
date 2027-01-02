@@ -7,7 +7,8 @@ import { EARTH_RADIUS, destination, fold, formatPoint, km, parseCoords } from '.
 import { Combo, hint, placeIndex, searchPlaces } from '../combo.js'
 import { maps } from '../maps.js'
 import records, { matchLists } from '../records/index.js'
-import { LIMITS, blank, newId, shuffled, validateSet } from './model.js'
+import { LIMITS, SEVERAL_HINT, blank, newId, shuffled, validateSet } from './model.js'
+import { dropOption, reorderOptions } from './options.js'
 import { asks, cluesFor, distance, fromPlace, fromPoint, fromRecord, orderFromRecord, orderPlaces, timeDifference } from './make.js'
 import './build.css'
 
@@ -16,6 +17,7 @@ const KINDS = [
   { id: 'globe', type: 'globe', name: 'Najdi na glóbu', about: 'Místo podle názvu' },
   { id: 'coords', type: 'globe', name: 'Najdi souřadnice', about: 'Bod podle šířky a délky' },
   { id: 'choice', type: 'choice', name: 'Vyber z možností', about: '2 až 6 odpovědí' },
+  { id: 'several', type: 'several', name: 'Vyber všechny správné', about: 'Víc správných odpovědí' },
   { id: 'number', type: 'number', name: 'Tipni číslo', about: 'Vzdálenost, čas, výška' },
   { id: 'order', type: 'order', name: 'Seřaď', about: '3 až 6 věcí do řady' },
   { id: 'clues', type: 'clues', name: 'Hádej podle nápověd', about: 'Od těžké po lehkou' },
@@ -40,9 +42,7 @@ const decimal = (text) => {
 /** Stores the options in a mixed order. A player's screen gets their stored index, so that must tell nothing. */
 function mix(q) {
   delete q.unmixed
-  const order = shuffled([...q.options.keys()], newId())
-  q.correct = order.indexOf(q.correct)
-  q.options = order.map((i) => q.options[i])
+  reorderOptions(q, shuffled([...q.options.keys()], newId()))
 }
 
 /** The items of an ordering question as the teacher sees them: first to last. */
@@ -57,7 +57,7 @@ function mixOrder(q, ordered) {
 
 /** Is the answer asked for by a point on the globe, or by picking an option? */
 const onGlobe = (q) => q?.type === 'globe' || (q?.type === 'clues' && q.by === 'globe')
-const byOptions = (q) => q?.type === 'choice' || (q?.type === 'clues' && q.by === 'choice')
+const byOptions = (q) => q?.type === 'choice' || q?.type === 'several' || (q?.type === 'clues' && q.by === 'choice')
 
 // Words of a name that say only what kind of thing it is, so a clue may use them.
 const GENERIC = new Set('hora hory reka more jezero ostrov ostrovy poloostrov pohori poust zaliv mys nizina vysocina planina plosina panev prulivy pruliv prikop ocean vodopad mesto stat severni jizni zapadni vychodni velka velky velke nova novy nove'.split(' '))
@@ -124,7 +124,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
   function use(key, value) {
     // Options, items and clues are filled one by one, so a missing one is pointed out only when a text is erased.
     if (/^[oic]\d+$/.test(key) && value) return
-    const field = /^[or]\d+$/.test(key) ? 'options' : /^[in]\d+$/.test(key) ? 'items' : /^c\d+$/.test(key) ? 'clues' : key
+    const field = /^k\d+$/.test(key) ? 'correct' : /^[or]\d+$/.test(key) ? 'options' : /^[in]\d+$/.test(key) ? 'items' : /^c\d+$/.test(key) ? 'clues' : key
     state.used.add(`${current()?.id ?? ''}:${field}`)
   }
 
@@ -307,6 +307,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
     // A blank question of the model is filled with zeros; here nothing is chosen until the teacher chooses it.
     if (kind.type === 'globe') delete q.target
     if (kind.type === 'number') { delete q.value; delete q.full; delete q.zero }
+    if (kind.type === 'several') q.correct = []
     if (kind.type === 'order') mixOrder(q, [{ text: '' }, { text: '' }, { text: '' }])
     if (kind.type === 'clues') { delete q.target; q.text = q.auto = CLUE_TEXT.globe }
     set.questions.push(q)
@@ -345,6 +346,7 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
     // Whatever fills in the text comes before it; what is written by hand comes after it.
     const parts = q.type === 'globe' ? [...globeFields(q), textField]
       : q.type === 'choice' ? [fillChoice(q), textField, answerFields(q)]
+        : q.type === 'several' ? [textField, answerFields(q)]
         : q.type === 'number' ? (([fill, ...rest]) => [fill, textField, ...rest])(numberFields(q))
           : q.type === 'order' ? (([fill, ...rest]) => [fill, textField, ...rest])(orderFields(q, text))
             : [...clueFields(q), textField]
@@ -598,22 +600,34 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
     return place
   }
 
-  /** The options with the right one marked, of a choice question or of clues answered by options. */
+  /** The options with the right ones marked: one by a dot, or several by ticks for `several`. */
   function answerFields(q) {
-    const options = (q.options ??= [{ text: '' }, { text: '' }])
-    q.correct ??= 0
+    const many = q.type === 'several'
+    const min = many ? LIMITS.minSeveral : LIMITS.minOptions
+    const options = (q.options ??= Array.from({ length: min }, () => ({ text: '' })))
+    q.correct ??= many ? [] : 0
     const rows = options.map((o, i) => {
       const input = h('input', { type: 'text', value: o.text ?? '', maxLength: LIMITS.option, 'aria-label': `Možnost ${i + 1}`, placeholder: `Možnost ${i + 1}`, 'data-key': `o${i}` })
       input.oninput = () => { o.text = input.value; q.unmixed = true; warnAll(q); changed() }
-      const radio = h('input', { type: 'radio', name: 'correct', checked: q.correct === i, 'aria-label': `Možnost ${i + 1} je správná`, 'data-key': `r${i}` })
-      radio.onchange = () => { q.correct = i; warnAll(q); changed() }
+      const mark = h('input', {
+        type: many ? 'checkbox' : 'radio', name: 'correct', checked: many ? q.correct.includes(i) : q.correct === i,
+        'aria-label': `Možnost ${i + 1} je správná`, 'data-key': `${many ? 'k' : 'r'}${i}`,
+      })
+      mark.onchange = () => {
+        if (!many) q.correct = i
+        else {
+          q.correct = [...q.correct.filter((x) => x !== i), ...(mark.checked ? [i] : [])].sort((a, b) => a - b)
+          // Safari does not focus a tapped box, so `changed` would not see it.
+          use(`k${i}`)
+        }
+        warnAll(q)
+        changed()
+      }
       return h('li', {},
-        h('div', { className: 'option' }, h('label', { className: 'right', title: 'Správná odpověď' }, radio), input,
+        h('div', { className: 'option' }, h('label', { className: 'right', title: 'Správná odpověď' }, mark), input,
           h('button', {
-            type: 'button', textContent: '✕', 'aria-label': `Odebrat možnost ${i + 1}`, disabled: options.length <= 2, onclick: () => {
-              options.splice(i, 1)
-              if (q.correct === i) q.correct = 0
-              else if (q.correct > i) q.correct--
+            type: 'button', textContent: '✕', 'aria-label': `Odebrat možnost ${i + 1}`, disabled: options.length <= min, onclick: () => {
+              dropOption(q, i)
               state.place = null
               pick = null
               save()
@@ -623,7 +637,9 @@ export function mountBuilder(root, app, { draft, state, save, onBack, onTry, onS
         placeOf(q, o, i))
     })
     return h('fieldset', {}, h('legend', {}, 'Odpovědi'),
-      h('p', { className: 'hint' }, 'Správnou odpověď označit kolečkem vlevo. Po odchodu z otázky se možnosti zamíchají.'),
+      h('p', { className: 'hint' }, many
+        ? `Správné odpovědi zaškrtnout vlevo, aspoň jedna musí zůstat špatná. Žák uvidí pod zadáním: „${SEVERAL_HINT}“ Po odchodu z otázky se možnosti zamíchají.`
+        : 'Správnou odpověď označit kolečkem vlevo. Po odchodu z otázky se možnosti zamíchají.'),
       h('ol', { className: 'options' }, ...rows),
       slot('options', 'correct'),
       options.length < 6 && h('button', { type: 'button', className: 'plain', textContent: 'Přidat možnost', onclick: () => { options.push({ text: '' }); q.unmixed = true; save(); render() }, 'data-key': 'add-option' }))

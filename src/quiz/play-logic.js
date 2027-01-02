@@ -87,6 +87,74 @@ export function aboutSame(a, b) {
   return apart <= Math.max(0.5, b.altitude * 12) && Math.abs(Math.log(a.altitude / b.altitude)) <= 0.15
 }
 
+/** One option of a "several" question after the answer: 'hit', 'missed' (right, not chosen), 'wrong' (chosen) or null. */
+export function optionState(i, correct, chosen = []) {
+  if (correct.includes(i)) return chosen.includes(i) ? 'hit' : 'missed'
+  return chosen.includes(i) ? 'wrong' : null
+}
+
+/** How many of the right options were chosen, and how many wrong ones with them. */
+export function severalText(correct, chosen) {
+  const hits = chosen.filter((i) => correct.includes(i)).length
+  const extra = chosen.length - hits
+  return [`Vybráno ${outOf(hits, correct.length)} správných.`, extra ? `Špatně vybráno navíc: ${extra}.` : ''].filter(Boolean).join(' ')
+}
+
+/**
+ * The line that splits the world in two as [lat, lon] paths, `line` being 'equator' or 'prime' (the prime meridian
+ * with the 180th), with its name and the place of the name nearest to `near`.
+ */
+export function dividingLine(line, near = { lat: 0, lon: 0 }) {
+  const run = (from, to) => Array.from({ length: Math.round((to - from) / 1.5) + 1 }, (_, i) => from + i * 1.5)
+  if (line === 'equator') return { name: 'rovník', paths: [run(-180, 180).map((lon) => [0, lon])], at: { lat: 0, lon: near.lon } }
+  if (line !== 'prime') return null
+  const lon = Math.abs(near.lon) > 90 ? 180 : 0
+  return {
+    name: lon ? '180. poledník' : 'nultý poledník', at: { lat: Math.max(-70, Math.min(70, near.lat)), lon },
+    paths: [0, 180].map((meridian) => run(-90, 90).map((lat) => [lat, meridian])),
+  }
+}
+
+const RAD = Math.PI / 180
+/** Farther than this from the middle of the globe a place is too close to the rim to be made out. */
+const CLEAR = Math.cos(65 * RAD)
+
+/** How far in degrees the dividing line is from the middle of a globe looking at (lat, lon). */
+const fromLine = (line, lat, lon) => line === 'equator' ? Math.abs(lat)
+  : line === 'prime' ? Math.asin(Math.abs(Math.cos(lat * RAD) * Math.sin(lon * RAD))) / RAD : 0
+
+/**
+ * Where to look at the whole globe after an answer. `groups` are lists of [lon, lat] by importance: as many of the first
+ * as possible show clear of the rim and of `covers` ([left, top, right, bottom]), then of the second, and so on, with the
+ * dividing `line` in sight. `width`, `height`, `cx`, `cy`, `dist` (Earth radii from the centre) and `fov` are the
+ * screen's. `seen` tells for each point whether it shows.
+ */
+export function revealView(groups, line, { width, height, cx, cy, dist, fov, covers = [] }) {
+  const scale = height / 2 / Math.tan((fov * RAD) / 2)
+  const places = groups.map((group) => group.map(([lon, lat]) => toXYZ(lat, lon)))
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  let best = null
+  for (let lat = -55; lat <= 55; lat += 5) for (let lon = -180; lon < 180; lon += 5) {
+    if (fromLine(line, lat, lon) > 55) continue
+    const [c, east, north] = [toXYZ(lat, lon), toXYZ(0, lon + 90), toXYZ(lat + 90, lon)]
+    let comfort = -((lat / 90) ** 2)
+    const seen = places.map((group, rank) => group.map((d) => {
+      const near = dot(d, c)
+      if (near < CLEAR) return false
+      const x = cx + (dot(d, east) / (dist - near)) * scale
+      const y = cy - (dot(d, north) / (dist - near)) * scale
+      const shows = x > 12 && x < width - 12 && y > 12 && y < height - 12
+        && !covers.some(([l, t, r, b]) => x > l - 6 && x < r + 6 && y > t - 6 && y < b + 6)
+      if (shows) comfort += near * [1, 0.3, 0.1][Math.min(rank, 2)]
+      return shows
+    }))
+    const score = [...seen.map((group) => group.filter(Boolean).length), comfort]
+    const first = best ? score.findIndex((x, i) => x !== best.score[i]) : 0
+    if (!best || (first >= 0 && score[first] > best.score[first])) best = { lat, lon, seen, score }
+  }
+  return { lat: best.lat, lon: best.lon, seen: best.seen }
+}
+
 const degrees = (v) => `${v.toLocaleString('cs', { maximumFractionDigits: v < 10 ? 1 : 0 })}°`
 const off = (d, plus, minus) => {
   const v = Math.abs(d) < 10 ? Math.round(Math.abs(d) * 10) / 10 : Math.round(Math.abs(d))

@@ -2,7 +2,7 @@
 import { fold } from '../geo.js'
 import { places, stateOf } from '../places.js'
 import records from '../records/index.js'
-import { ARGUED, ASKS, ONE_STATE_PEAKS, capitals, cluesFor, distance, fromPlace, fromRecord, names, orderFromRecord, orderPlaces, orderQuestion } from './make.js'
+import { ARGUED, ASKS, HEMISPHERES, ONE_STATE_PEAKS, capitals, cluesFor, distance, fromHemisphere, fromPlace, fromRecord, names, orderFromRecord, orderPlaces, orderQuestion } from './make.js'
 import { newId, shuffled, validateSet } from './model.js'
 
 export const THEMES = [
@@ -368,7 +368,11 @@ function candidates(choiceOf, data, seed, ctx) {
   const ranked = new Set(records.filter((l) => l.ranked !== false || l.id.startsWith('continent') || l.id.startsWith('longest-rivers')).flatMap((l) => l.items.map((i) => bare(i.name))))
   const telling = mixed('clues').filter((p) => p.kind === 'country' || p.capital || ranked.has(p.name))
   const clues = telling.map((p) => () => cluesFor(p, { seed, data: { ...data, areas: ctx.areas, paths: ctx.paths } }))
-  const all = { globe, choice: choices, number, order, clues }
+  // Hemispheres are about the states of the whole world.
+  const several = region === 'world' && (theme === 'states' || theme === 'mix')
+    ? shuffled(HEMISPHERES, `${key}|several`).map((side) => () => fromHemisphere(side, { level, seed: `${key}|${side}`, data }))
+    : []
+  const all = { globe, choice: choices, several, number, order, clues }
   return Object.fromEntries(Object.entries(all).map(([type, list]) => [type, list.map(once)]))
 }
 
@@ -379,6 +383,7 @@ const bare = (name) => name.replace(/ \([^)]*\)$/, '')
 /** What a question is about: a later question may not have it for an answer. */
 const topics = (q) => {
   if (q.target) return [q.target.name]
+  if (q.type === 'several') return q.correct.map((i) => q.options[i].text)
   if (q.type === 'choice') return [q.options[q.correct].text]
   // A distance is between two places and names no one subject.
   if (q.type === 'number') return q.explain.includes(':') ? [q.explain.split(':')[0]] : []
@@ -391,6 +396,7 @@ const says = (text, name) => fold(text).includes(fold(bare(name))) || names(text
 export function subjectsOf(q) {
   if (q.target) return [bare(q.target.name ?? '')]
   if (q.type === 'number') return (/mezi těmito místy: (.+) a (.+)\?$/.exec(q.text)?.slice(1) ?? topics(q)).map(bare)
+  if (q.type === 'several') return topics(q)
   if (q.type !== 'choice') return []
   // The continent or state answered is not what such a question is about; the place in it is.
   const asked = /^(?:Na kterém světadílu|Ve kterém státě) (?:leží|teče|stojí) (?:(?:stát|město|hora|pohoří|řeka|jezero|poušť|ostrov|poloostrov) )?(.+)\?$/.exec(q.text)
@@ -423,6 +429,8 @@ export function clash(a, b) {
 
 /** Whether `later` would be answered by having seen `earlier`. */
 export function givesAway(earlier, later) {
+  // Having read a state's name tells nothing about its hemisphere; asking about it twice is what `clash` refuses.
+  if (later.type === 'several') return false
   const text = shown(earlier)
   // A riddle never names its answer, so the same subject has to be looked for apart from the text.
   const had = topics(earlier).map(bare)
@@ -437,7 +445,7 @@ export function givesAway(earlier, later) {
 const fits = (q, before) => Boolean(q) && before.every((e) => !clash(e, q) && !givesAway(e, q))
 
 // From the easiest kind to the hardest; a set is written in this order.
-const TYPES = ['globe', 'choice', 'number', 'order', 'clues']
+const TYPES = ['globe', 'choice', 'several', 'number', 'order', 'clues']
 
 /** As many as can be had up to `count`, with the shares of the size that comes out. */
 function fill(from, count, withClues) {
@@ -450,11 +458,11 @@ function fill(from, count, withClues) {
 }
 
 function pick(from, count, withClues) {
-  const limit = { order: Math.floor(count / 5), clues: withClues ? Math.floor(count / 5) : 0, number: Math.floor(count / 5) }
+  const limit = { several: Math.floor(count / 10), order: Math.floor(count / 5), clues: withClues ? Math.floor(count / 5) : 0, number: Math.floor(count / 5) }
   const half = Math.ceil(count / 2)
   const taken = []
   const of = (type) => taken.filter((q) => q.type === type).length
-  const next = { globe: 0, choice: 0, number: 0, order: 0, clues: 0 }
+  const next = { globe: 0, choice: 0, several: 0, number: 0, order: 0, clues: 0 }
   const take = (type) => {
     while (next[type] < from[type].length) {
       const q = from[type][next[type]++]()
@@ -466,7 +474,7 @@ function pick(from, count, withClues) {
     return 0
   }
   // The rare kinds first, up to their share, then the two common ones in turn.
-  for (const type of ['order', 'clues', 'number']) while (of(type) < limit[type] && taken.length < count && take(type));
+  for (const type of ['several', 'order', 'clues', 'number']) while (of(type) < limit[type] && taken.length < count && take(type));
   // From six questions on no kind makes up more than half.
   const cap = count >= 6 ? half : count
   let grew = true
@@ -517,7 +525,11 @@ export function another({ theme, region, level, seed = 1, used = [] }, { data, a
   const from = candidates({ theme, region, level }, data, seed, { areas, paths })
   const of = (type) => used.filter((q) => q.type === type).length
   // The kinds there are fewest of go first.
-  for (const type of shuffled(['globe', 'choice', 'order', 'clues'], `${seed}|${used.length}`).sort((a, b) => of(a) - of(b)))
+  const kinds = shuffled(['globe', 'choice', 'order', 'clues'], `${seed}|${used.length}`).sort((a, b) => of(a) - of(b))
+  // At most one "choose all" in ten questions; otherwise only when nothing else is left.
+  if (of('several') < Math.floor((used.length + 1) / 10)) kinds.unshift('several')
+  else kinds.push('several')
+  for (const type of kinds)
     for (const make of from[type]) {
       const q = make()
       if (fits(q, used) && used.every((e) => !givesAway(q, e))) return validateSet({ v: 1, title: 'x', questions: [river(q)] }).set.questions[0]

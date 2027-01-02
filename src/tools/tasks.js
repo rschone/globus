@@ -4,6 +4,7 @@ import { h } from '../dom.js'
 import { formatPoint } from '../geo.js'
 import { account, gameInAddress, heldPlace, mountLive } from '../live/ui.js'
 import { mountBuilder, kindName } from '../quiz/build.js'
+import { rightTexts } from '../quiz/options.js'
 import { decode, linkOf, readHash } from '../quiz/codec.js'
 import { LEVELS, REGIONS, THEMES, another, available, composeSet } from '../quiz/compose.js'
 import { store, titleOf } from '../quiz/drafts.js'
@@ -23,7 +24,7 @@ const newSeed = () => Math.floor(Math.random() * 1e9)
 function answerOf(q) {
   if (q.type === 'order') return q.correct.map((i, k) => `${k + 1}. ${q.items[i].text}`).join(', ')
   if (q.type === 'number') return `${q.value.toLocaleString('cs')} ${q.unit}`.trim()
-  if (q.options) return q.options[q.correct].text
+  if (q.options) return rightTexts(q).join(', ')
   return q.target.name ?? formatPoint(q.target)
 }
 

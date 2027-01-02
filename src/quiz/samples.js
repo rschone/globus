@@ -33,7 +33,7 @@ const spot = (text, lat, lon) => ({ text, lat, lon })
 
 /** `items` are [text, note, lat?, lon?] from first to last. */
 function order(text, from, to, items, explain, map) {
-  const { id, ...question } = orderQuestion(text, items.map(([t, note, lat, lon]) => (lat === undefined ? { text: t, note } : { text: t, note, lat, lon })), { from, to, map, explain })
+  const { id, ...question } = orderQuestion(text, items.map(([t, note, lat, lon]) => ({ text: t, ...(note && { note }), ...(lat !== undefined && { lat, lon }) })), { from, to, map, explain })
   return question
 }
 const spotOf = (kind, name) => places.find((x) => x.kind === kind && x.name === name && !x.dup)
@@ -55,6 +55,13 @@ const whoPick = (answers, at, clues, fact, map) => {
 // One view for every question, so that where the globe starts hints at nothing.
 const CZECHIA = { lat: 49.8, lon: 15.5, altitude: 0.08 }
 const inCzechia = (x) => ({ ...x, view: CZECHIA, borders: true })
+
+/** "Choose all that are right"; `options` are [name, lat, lon, right]. */
+const several = (text, options, explain, line, map = 'political') => q('several', text, explain, {
+  options: options.map(([name, lat, lon]) => spot(name, lat, lon)),
+  correct: options.flatMap((o, i) => (o[3] ? [i] : [])),
+  line,
+}, map)
 
 const set = (id, title, questions) => ({ v: 1, title, questions: questions.map((x, i) => ({ id: `${id}${i + 1}`, ...x })) })
 
@@ -194,6 +201,32 @@ export const samples = [
     whoPick([lake('Bajkal'), lake('Tanganika'), lake('Viktoriino jezero'), lake('Hořejší jezero')], 1, [
       'Vytéká ze mě jediná řeka, Angara.', 'Žije ve mně tuleň, který nikde jinde na světě není.', 'Ležím na Sibiři.', 'Jsem nejhlubší jezero světa.',
     ], 'V Bajkalu je asi pětina tekuté sladké vody na povrchu Země.', 'water'),
+  ]),
+  set('pul', 'Polokoule', [
+    pick('Která čára dělí Zemi na severní a jižní polokouli?', ['Rovník', 'Nultý poledník', 'Obratník Raka', 'Severní polární kruh'], 2,
+      'Zapamatuj si: nahoru od rovníku je sever, dolů jih.'),
+    pick('Který poledník dělí spolu se 180. poledníkem Zemi na východní a západní polokouli?', ['Nultý poledník', '30. poledník v. d.', '90. poledník v. d.', '90. poledník z. d.'], 1,
+      'Nultý poledník prochází Greenwichem v Londýně.'),
+    several('Které z těchto států leží celé na severní polokouli?', [
+      ['Brazílie', -12.1, -49.6, false], ['Japonsko', 36.1, 138.4, true], ['Austrálie', -24.1, 134, false], ['Kanada', 60.3, -101.9, true], ['Madagaskar', -18.6, 46.7, false],
+    ], 'Japonsko i Kanada leží celé na sever od rovníku. Brazílií rovník prochází, leží tedy na obou polokoulích.', 'equator'),
+    several('Které z těchto států leží celé na jižní polokouli?', [
+      ['Austrálie', -24.1, 134, true], ['Egypt', 26.2, 29.4, false], ['Argentina', -33.5, -64.2, true], ['Indonésie', -1, 101.9, false], ['Madagaskar', -18.6, 46.7, true],
+    ], 'Austrálie, Argentina i Madagaskar leží celé na jih od rovníku. Indonésií rovník prochází, leží tedy na obou polokoulích.', 'equator'),
+    several('Které z těchto států leží celé na východní polokouli?', [
+      ['Indie', 22.7, 79.4, true], ['Kanada', 60.3, -101.9, false], ['Francie', 46.7, 2.6, false], ['Čína', 32.5, 106.3, true], ['Austrálie', -24.1, 134, true],
+    ], 'Indie, Čína i Austrálie leží celé na východ od nultého poledníku. Francií nultý poledník prochází, leží tedy na obou polokoulích.', 'prime'),
+    several('Které z těchto států leží celé na západní polokouli?', [
+      ['Španělsko', 40.1, -3.5, false], ['Mexiko', 23.9, -102.3, true], ['Egypt', 26.2, 29.4, false], ['Argentina', -33.5, -64.2, true], ['Japonsko', 36.1, 138.4, false],
+    ], 'Mexiko i Argentina leží celé na západ od nultého poledníku. Španělskem nultý poledník prochází, leží tedy na obou polokoulích.', 'prime'),
+    several('Kterými z těchto světadílů prochází rovník?', [
+      ['Evropa', 50, 15, false], ['Afrika', 5, 20, true], ['Jižní Amerika', -15, -60, true], ['Severní Amerika', 45, -100, false], ['Antarktida', -79.8, 35.9, false],
+    ], 'Rovník prochází Afrikou a Jižní Amerikou. Severní Amerika leží celá na sever od něj.', 'equator'),
+    point(0, 180, 'Ukaž na glóbu místo, kde rovník protíná 180. poledník.', 'Ten bod leží v Tichém oceánu, na opačné straně Země než Guinejský záliv.', 300, 3000),
+    guess('Kolik stupňů zeměpisné šířky je od rovníku k severnímu pólu?', 90, '°', 0, 30, 'Zeměpisná šířka se počítá od 0° na rovníku k pólům.'),
+    order('Seřaď státy od severu k jihu.', 'nejsevernější', 'nejjižnější', [
+      ['Švédsko', '', 65.9, 19], ['Egypt', '', 26.2, 29.4], ['Keňa', '', 0.5, 37.9], ['Madagaskar', '', -18.6, 46.7],
+    ], '', 'political'),
   ]),
 ]
 

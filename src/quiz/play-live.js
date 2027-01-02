@@ -3,7 +3,7 @@ import { h } from '../dom.js'
 import { pinTag } from '../live/qr.js'
 import { dot } from '../globe.js'
 import { formatPoint } from '../geo.js'
-import { answerType, parseNumber, points } from './model.js'
+import { SEVERAL_HINT, answerType, parseNumber, points } from './model.js'
 import { amountText, averageText, liveLeft, outOf, pinText, plural, podium, pointsText, tally } from './play-logic.js'
 
 const LOST = 'Spojení se přerušilo, připojuji znovu…'
@@ -81,6 +81,7 @@ export function liveScreens(k) {
   }
 
   function inWords(q, a) {
+    if (a.chosen) return `Tvoje volba: ${a.chosen.map((i) => q.options.find((o) => o.i === i)?.text ?? '').join(', ')}`
     if (a.option !== undefined) return `Tvoje volba: ${q.options.find((o) => o.i === a.option)?.text ?? ''}`
     if (a.value !== undefined) return `Tvůj odhad: ${amountText(a.value, q.unit)}`
     if (a.order) return `Tvoje pořadí: ${a.order.map((i, pos) => `${pos + 1}. ${q.items.find((x) => x.i === i)?.text ?? ''}`).join(', ')}`
@@ -146,7 +147,8 @@ export function liveScreens(k) {
     const answered = v.players.filter((p) => v.answered.includes(p.id)).length
     return [
       head(v.index), k.heading(v), k.clock(v), k.cluesAsk(v),
-      by === 'choice' && k.tiles(v, { display: true }),
+      by === 'several' && h('p', { className: 'qp-hint' }, SEVERAL_HINT),
+      (by === 'choice' || by === 'several') && k.tiles(v, { display: true }),
       by === 'order' && h('div', { className: 'qp-order' },
         h('p', { className: 'qp-end' }, `▲ ${q.from}`),
         h('ul', { className: 'qp-shown' }, ...q.items.map((x) => h('li', {}, x.text))),
@@ -183,7 +185,7 @@ export function liveScreens(k) {
     return [
       head(v.index + 1), k.heading(v),
       by === 'order' ? k.orderResult(q, { count: (pos, i) => `✓ ${outOf(given.filter((a) => a.answer.order[pos] === i).length, v.players.length)}` })
-        : by === 'choice' ? k.tiles(v, { solution: q, count: (i) => `${given.filter((a) => a.answer.option === i).length}×` })
+        : by === 'choice' || by === 'several' ? k.tiles(v, { solution: q, count: (i) => `${given.filter((a) => a.answer.option === i || a.answer.chosen?.includes(i)).length}×` })
           : h('p', { className: 'qp-truth' }, 'Správně: ', h('b', {}, k.truth(q))),
       h('p', { className: 'qp-answered' }, `${counts}.`),
       q.type === 'clues' && k.clueList(q.clues),
@@ -322,7 +324,7 @@ export function liveScreens(k) {
     if (host || ms > 900 || mine() || !at.startsWith('question:')) return
     const by = answerType(q)
     const value = parseNumber(ui.number)
-    const ready = by === 'globe' ? ui.pin : by === 'order' ? ui.order && { order: ui.order } : by === 'number' && value !== null ? { value } : null
+    const ready = by === 'several' ? ui.chosen.length > 0 && { chosen: [...ui.chosen].sort((a, b) => a - b) } : by === 'globe' ? ui.pin : by === 'order' ? ui.order && { order: ui.order } : by === 'number' && value !== null ? { value } : null
     if (ready) answer(q.id, ready)
   }
 

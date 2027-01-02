@@ -88,6 +88,8 @@ Keys never go in an address. The first message says who it is.
 
 `view(state, 'player', id)` and nothing more: the set's title, the current question without its answer, the child's own name, answer, points and place, and after the reveal the solution. No names or answers of other children. The host also gets all players and `online`.
 
+A question of type `several` reaches a phone without the number of right options or `line`; how many chose each option is shown to the host only after the reveal. A server older than this type refuses a set that has it, so deploy the server before the app is published.
+
 A question's `show.river` goes to a child's device before the answer only when the text names the river (`namesRiver` in `model.js`; unsure counts as no). Otherwise only the projector highlights it. `view` and `borders` go to every device, and so does `commonView`, the region the whole set lies in ([common view](tasks.md#the-common-view-of-a-set)); the projector and each phone fit it to their own screen.
 
 At the end each child sees the own average in percent; the host sees it for every child ([points](tasks.md#points)). A game stored by a server with another `STATE_VERSION` that already has answers is closed as `expired`, so deploy between lessons.

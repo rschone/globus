@@ -9,8 +9,7 @@
 | 1 | Sign-in to the live game by an e-mailed code | the [live game](features/live.md) is built, with a key per teacher instead; what is open is below |
 | 2 | Star rating 1 to 5 with an optional private message | readable only by an admin, who signs in. Run locally first |
 | 3 | Classes joined by a class code and a nickname | no personal data of children |
-| 4 | A choice question with several right answers, for example "Které světadíly leží na obou polokoulích?" | today `choice` has one right option; needs a rule for partly right answers |
-| 5 | A detailed map of Czechia: regions, towns, rivers, ranges | today's data are a world map's; check data and licences first |
+| 4 | A detailed map of Czechia: regions, towns, rivers, ranges | today's data are a world map's; check data and licences first |
 
 Ideas from the school syllabus, grades 6 to 9, with data, licences and a suggested order (Czech): [napady-z-uciva.md](../napady-z-uciva.md).
 

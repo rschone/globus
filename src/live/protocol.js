@@ -134,6 +134,8 @@ function parseAnswer(a) {
   if (isIndex(a.option)) return { option: a.option }
   if (Number.isFinite(a.value)) return { value: a.value }
   if (Array.isArray(a.order) && a.order.length <= 10 && a.order.every(isIndex)) return { order: [...a.order] }
+  if (Array.isArray(a.chosen) && a.chosen.length && a.chosen.length <= 10 && a.chosen.every(isIndex) && new Set(a.chosen).size === a.chosen.length)
+    return { chosen: [...a.chosen] }
   return null
 }
 

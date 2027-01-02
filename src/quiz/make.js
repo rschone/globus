@@ -6,6 +6,7 @@ import { places, stateOf } from '../places.js'
 import { shapes as landShapes } from '../places/land.js'
 import { shapes as waterShapes } from '../places/water.js'
 import records from '../records/index.js'
+import hemisphereStates from './hemispheres.js'
 import { newId, shuffled } from './model.js'
 
 const num = (v) => v.toLocaleString('cs-CZ', { maximumFractionDigits: 2 }).replace('-', '−')
@@ -849,5 +850,48 @@ export function cluesFor(place, { seed = 1, data, lists = records } = {}) {
   return {
     ...base('clues', 'Kdo jsem? Najdi mě na glóbu.', MAP_OF[kind] ?? 'terrain', ''),
     clues: picked, by: 'globe', target: { name, kind, lat, lon }, ...tolerance(place),
+  }
+}
+
+// `verdict` is the mark in the data of a right option; every other mark on the same axis makes a wrong one.
+const SIDES = {
+  north: { axis: 'lat', verdict: 'n', line: 'equator', text: 'Které z těchto států leží celé na severní polokouli?', lead: 'Celé na severní polokouli' },
+  south: { axis: 'lat', verdict: 's', line: 'equator', text: 'Které z těchto států leží celé na jižní polokouli?', lead: 'Celé na jižní polokouli' },
+  east: { axis: 'lon', verdict: 'e', line: 'prime', text: 'Které z těchto států leží celé na východní polokouli?', lead: 'Celé na východní polokouli' },
+  west: { axis: 'lon', verdict: 'w', line: 'prime', text: 'Které z těchto států leží celé na západní polokouli?', lead: 'Celé na západní polokouli' },
+  equator: { axis: 'lat', verdict: 'x', line: 'equator', text: 'Kterými z těchto států prochází rovník?', lead: 'Na obou stranách rovníku' },
+}
+export const HEMISPHERES = Object.keys(SIDES)
+const NOT = {
+  lat: { n: 'jen severní polokoule', s: 'jen jižní polokoule', x: 'po obou stranách rovníku' },
+  lon: { e: 'jen východní polokoule', w: 'jen západní polokoule', x: 'po obou stranách nultého poledníku' },
+}
+
+// Those wrong for the same reason are named together, the ones across the line first.
+const reasons = (wrong, why) => [...new Set(wrong.map((x) => x.mark))].sort((a, b) => (b === 'x') - (a === 'x'))
+  .map((mark) => `${wrong.filter((x) => x.mark === mark).map((x) => x.name).join(', ')} (${why[mark]})`).join('; ')
+
+/** "Which of these states lie there?" with one to three right among four (easy) or five (hard); null without enough states. */
+export function fromHemisphere(side, { level = 'easy', seed = 1, data } = {}) {
+  const { axis, verdict, line, text, lead } = SIDES[side]
+  const key = `${side}|${level}|${seed}`
+  const states = shuffled(Object.entries(hemisphereStates), key)
+    .filter(([, row]) => row[axis] && (level === 'hard' || row.level === 'easy'))
+    .map(([name, row]) => ({ name, mark: row[axis], at: data.countries.find((c) => c.name === name) }))
+    .filter((x) => x.at)
+  const size = level === 'hard' ? 5 : 4
+  const count = shuffled([1, 2, 3], `${key}|count`)[0]
+  const right = states.filter((x) => x.mark === verdict).slice(0, count)
+  const others = states.filter((x) => x.mark !== verdict)
+  // A state across the line is the instructive wrong answer, so one of them is there when it can be.
+  const across = others.find((x) => x.mark === 'x')
+  const wrong = (across ? [across, ...others.filter((x) => x !== across)] : others).slice(0, size - right.length)
+  if (!right.length || right.length + wrong.length < size) return null
+  const options = shuffled([...right, ...wrong], `${key}|places`)
+  return {
+    id: newId(), type: 'several', text, map: 'political', names: false, seconds: null, line,
+    options: options.map((x) => ({ text: x.name, lat: x.at.lat, lon: x.at.lon })),
+    correct: options.flatMap((x, i) => (x.mark === verdict ? [i] : [])),
+    explain: `${lead}: ${right.map((x) => x.name).join(', ')}. Špatně: ${reasons(wrong, NOT[axis])}.`,
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { commonView, validateSet } from '../src/quiz/model.js'
+import { blank, commonView, validateSet } from '../src/quiz/model.js'
 import { MODES, STATE_VERSION, allAnswered, create, deadline, reduce, standings, summary, view } from '../src/quiz/session.js'
 import { localChannel } from '../src/quiz/channel.js'
 
@@ -397,4 +397,13 @@ test('every screen gets the view the set shares, from the first screen on', () =
   assert.equal(create({ set: europe, commonView: null }).commonView, null)
   const { commonView: gone, ...old } = run(create({ set: europe }), start)
   assert.deepEqual(view(old, 'host').commonView, gone)
+})
+
+test('several right answers keep pointing at the same options in a live game', () => {
+  const q = { ...blank('several'), id: 's1', text: 'Které?', options: [{ text: 'a' }, { text: 'b' }, { text: 'c' }, { text: 'd' }], correct: [0, 2] }
+  for (let seed = 1; seed < 20; seed++) {
+    const stored = create({ set: { v: 1, title: 't', questions: [q] }, mode: 'live', seed }).set.questions[0]
+    assert.deepEqual(stored.correct.map((i) => stored.options[i].text).sort(), ['a', 'c'])
+    assert.deepEqual(stored.correct, [...stored.correct].sort((x, y) => x - y))
+  }
 })

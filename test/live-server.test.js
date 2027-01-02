@@ -798,3 +798,26 @@ test('the host and a phone get the view the set shares', async () => {
   await r.host.event({ type: 'start' })
   assert.deepEqual([r.host.view().commonView.lat, a.view().commonView.lat], [48, 48])
 })
+
+test('several right answers on the server: scored there, broken and crossed answers change nothing', async () => {
+  const options = [{ text: 'a' }, { text: 'b' }, { text: 'c' }]
+  const ask = (id, type, correct) => ({ id, type, text: 'Které?', options, correct })
+  const r = await room({ set: { v: 1, title: 'x', questions: [ask('m', 'several', [0, 2]), ask('o', 'choice', 1)] } })
+  const [a, b] = [await r.join('A'), await r.join('B')]
+  await r.host.event({ type: 'start' })
+  const pick = (question, chosen) => ({ type: 'answer', question, answer: { chosen } })
+  r.store.written()
+  for (const chosen of [[], [0, 0], [3], [10], [-1], ['0'], [1.5], Array(11).fill(0), Array(3000).fill(0)]) await a.event(pick('m', chosen))
+  await a.event(option('m', 0))
+  assert.deepEqual([r.host.view().answered, r.store.written()], [[], []])
+  assert.equal(a.closed, undefined)
+  const right = a.view().question.options.filter((o) => o.text !== 'b').map((o) => o.i)
+  await a.event(pick('m', right))
+  assert.equal(r.host.view().answers, null)
+  await b.event(pick('m', [right[0]]))
+  assert.deepEqual([a.view().answers[a.pid].points > b.view().answers[b.pid].points, a.view().answers[a.pid].result.correct], [true, true])
+  assert.deepEqual(b.view().answers[b.pid].result, { score: 0.5, correct: false, right: 1, wrong: 0 })
+  await r.host.event({ type: 'next' })
+  await a.event(pick('o', [0]))
+  assert.deepEqual(r.host.view().answered, [])
+})

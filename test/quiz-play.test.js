@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  aboutSame, amountText, borderPairs, coordError, crowdFit, forgetRun, liveLeft, pinText, podium, withoutMouth, tally, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, praise, pointsText,
+  aboutSame, amountText, dividingLine, optionState, revealView, severalText, borderPairs, coordError, crowdFit, forgetRun, liveLeft, pinText, podium, withoutMouth, tally, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, praise, pointsText,
   saveRun, secondsLeft, sentence,
 } from '../src/quiz/play-logic.js'
 import { fitView } from '../src/data.js'
 import { REGIONS } from '../src/quiz/model.js'
 import { STATE_VERSION } from '../src/quiz/session.js'
+import { HEMISPHERES, fromHemisphere } from '../src/quiz/make.js'
+import samples from '../src/quiz/samples.js'
 
 test('the way between two places starts and ends at them and stays short across the date line', () => {
   const way = greatCircle({ lat: 0, lon: 170 }, { lat: 0, lon: -170 })
@@ -193,4 +196,56 @@ test('no point of a fitted view lies under what covers the globe', () => {
   const free = fitView(REGIONS[3].fit, frame)
   const covered = fitView(REGIONS[3].fit, { ...frame, covers: [[150, 0, 390, 70]] })
   assert.ok(free.fits && covered.fits && covered.altitude > free.altitude)
+})
+
+test('each option of a question with several right ones is told apart after the answer', () => {
+  assert.deepEqual([0, 1, 2, 3].map((i) => optionState(i, [0, 1], [1, 2])), ['missed', 'hit', 'wrong', null])
+  assert.equal(optionState(0, [0]), 'missed')
+  assert.equal(severalText([0, 1, 2], [0, 2]), 'Vybráno 2 ze 3 správných.')
+  assert.equal(severalText([0, 1], [3, 4]), 'Vybráno 0 ze 2 správných. Špatně vybráno navíc: 2.')
+})
+
+test('the dividing line is the whole equator or both halves of the meridian circle, named near what is shown', () => {
+  assert.equal(dividingLine('equator', { lat: 40, lon: 30 }).at.lon, 30)
+  assert.equal(dividingLine('prime', { lat: 50, lon: 20 }).name, 'nultý poledník')
+  assert.equal(dividingLine('prime', { lat: -10, lon: 160 }).at.lon, 180)
+  assert.equal(dividingLine('prime').paths.length, 2)
+  assert.equal(dividingLine(undefined), null)
+  assert.equal(dividingLine('tropic'), null)
+})
+
+// A projector and a phone, as the app draws the whole globe on them.
+const SCREENS = [[640, 800], [390, 388]].map(([width, height]) => {
+  const half = Math.atan(Math.tan((38 * Math.PI) / 360) * Math.min(1, width / height))
+  return { width, height, cx: width / 2, cy: height / 2, dist: 1.09 / Math.sin(half), fov: 38, covers: [[width - 160, 0, width, 180]] }
+})
+const countries = JSON.parse(readFileSync(new URL('../public/data/countries.json', import.meta.url)))
+const asked = [
+  ...samples.find((s) => s.title === 'Polokoule').questions.filter((q) => q.type === 'several'),
+  ...HEMISPHERES.flatMap((side) => ['easy', 'hard'].flatMap((level) => [1, 2, 3, 4, 5, 6].map((seed) =>
+    fromHemisphere(side, { level, seed, data: { countries } })))).filter(Boolean),
+]
+
+test('the globe turns to show the right places of every hemisphere question, or as many as one side holds', () => {
+  for (const screen of SCREENS) {
+    let [right, shown] = [0, 0]
+    for (const q of asked) {
+      const at = (keep) => q.options.filter((_, i) => keep(i)).map((o) => [o.lon, o.lat])
+      const view = revealView([at((i) => q.correct.includes(i)), [], at((i) => !q.correct.includes(i))], q.line, screen)
+      const count = view.seen[0].filter(Boolean).length
+      assert.ok(count > 0, q.text)
+      right += q.correct.length
+      shown += count
+    }
+    assert.ok(shown / right > 0.85, `${shown} of ${right}`)
+  }
+})
+
+test('the view leans to the right side of the dividing line and keeps it in sight', () => {
+  const west = revealView([[[-102, 24], [-64, -34]], [[-3.5, 40]]], 'prime', SCREENS[0])
+  assert.deepEqual(west.seen, [[true, true], [true]])
+  assert.ok(west.lon < -25 && west.lon > -80, String(west.lon))
+  const north = revealView([[[138, 36], [-102, 60]]], 'equator', SCREENS[0])
+  assert.deepEqual(north.seen, [[true, true]])
+  assert.ok(north.lat > 20 && north.lat <= 55 && Math.abs(north.lon) > 120, `${north.lat} ${north.lon}`)
 })

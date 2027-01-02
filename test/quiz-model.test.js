@@ -374,3 +374,47 @@ test('what a region asks to show lies inside it', () => {
     for (const [lon, lat] of fit)
       assert.ok(parts.some(([w, s, e, n]) => lon >= w - 4 && lon <= e + 4 && lat >= s - 4 && lat <= n + 4), `${lon} ${lat}`)
 })
+
+const several = (rest) => ({ ...blank('several'), text: 'Které?', options: [{ text: 'a' }, { text: 'b' }, { text: 'c' }, { text: 'd' }], correct: [0, 2], ...rest })
+const checked = (q) => validateSet({ v: 1, title: 't', questions: [q] })
+
+test('a question with several right answers needs a right and a wrong option', () => {
+  assert.deepEqual(checked(several({ correct: [2, 0] })).set.questions[0].correct, [0, 2])
+  for (const correct of [[], [0, 1, 2, 3], [0, 0], [4], [-1], [0.5], ['0'], 0, null, undefined, Array(1000).fill(0)])
+    assert.deepEqual(checked(several({ correct })).errors.map((e) => e.field), ['correct'], String(correct).slice(0, 20))
+  for (const options of [[{ text: 'a' }, { text: 'b' }], Array.from({ length: 7 }, (_, i) => ({ text: `${i}` })), null])
+    assert.deepEqual(checked(several({ options })).errors.map((e) => e.field), ['options'])
+})
+
+test('the line of a question is one of two and is not shown before the answer', () => {
+  for (const line of ['equator', 'prime']) {
+    const q = checked(several({ line })).set.questions[0]
+    assert.equal(q.line, line)
+    assert.ok(!('line' in publicQuestion(q, 1)))
+  }
+  assert.ok(!('line' in checked(several()).set.questions[0]))
+  assert.deepEqual(checked(several({ line: 'tropic' })).errors.map((e) => e.field), ['line'])
+})
+
+test('an answer with several picks is one or more different options', () => {
+  const q = several()
+  assert.deepEqual(cleanAnswer(q, { chosen: [2, 0], option: 1 }), { chosen: [0, 2] })
+  for (const chosen of [[], [0, 0], [4], [-1], ['1'], [1.5], [NaN], 1, null, Array(1000).fill(1)])
+    assert.equal(cleanAnswer(q, { chosen }), null, String(chosen).slice(0, 20))
+  assert.equal(cleanAnswer(q, { option: 0 }), null)
+  assert.equal(cleanAnswer({ ...blank('choice'), options: q.options }, { chosen: [0] }), null)
+})
+
+test('a wrong pick takes away what a right one brings', () => {
+  const q = several({ correct: [0, 1, 2] })
+  const score = (chosen) => points(grade(q, { chosen }))
+  assert.deepEqual([score([0, 1, 2]), score([0, 1]), score([0]), score([0, 1, 2, 3]), score([0, 3]), score([3])], [100, 67, 33, 67, 0, 0])
+  assert.deepEqual(grade(q, { chosen: [0, 3] }), { score: 0, correct: false, right: 1, wrong: 1 })
+  assert.equal(grade(q, { chosen: [2, 1, 0] }).correct, true)
+  assert.equal(points(grade(several(), { chosen: [0, 1, 2, 3] })), 0)
+})
+
+test('what is shown before the answer does not depend on how many are right', () => {
+  const shown = (correct) => JSON.stringify(publicQuestion(several({ id: 'a', correct }), 7))
+  assert.equal(shown([1]), shown([0, 2, 3]))
+})

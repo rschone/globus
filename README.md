@@ -11,7 +11,7 @@ Webová aplikace, která na 3D glóbusu ukazuje a vysvětluje zeměpis dětem z�
 - **Najdi místo:** hledá podle názvu i souřadnic, u míst je odkaz na Wikipedii a vzdálenost k pólům.
 - **Časový rozdíl:** krok za krokem spočítá rozdíl dvou míst, i s letním časem a výjimkami.
 - **Rekordy:** nejvyšší hory, nejhlubší jezera a další žebříčky, také se zkoušením. Žebříčky států se ukazují na mapě států.
-- **Úlohy:** sedm hotových sad otázek, sestavení sady podle tématu a oblasti a stavebnice vlastních, do které jde přidat i místo nalezené na glóbu. Hledá se na glóbu, vybírá z možností, tipuje číslo, řadí nebo hádá podle nápověd. Sada se hraje samostatně přes odkaz, nebo v týmech na projektoru. Za otázku je nejvýš 100 bodů a na konci je vidět i průměr v procentech. Otázka může začínat na určeném místě glóbu, zvýraznit řeku nebo ukázat hranice států.
+- **Úlohy:** osm hotových sad otázek, sestavení sady podle tématu a oblasti a stavebnice vlastních, do které jde přidat i místo nalezené na glóbu. Hledá se na glóbu, vybírá z možností (i víc správných odpovědí najednou), tipuje číslo, řadí nebo hádá podle nápověd. Sada se hraje samostatně přes odkaz, nebo v týmech na projektoru. Za otázku je nejvýš 100 bodů a na konci je vidět i průměr v procentech. Otázka může začínat na určeném místě glóbu, zvýraznit řeku nebo ukázat hranice států.
 - **Pohodlí:** tři velikosti písma (hodí se na projektor) a rozložení přizpůsobené telefonu.
 
 ## Mapy

@@ -198,3 +198,31 @@ body.qp-asking #stage canvas:focus-visible ~ .qp-cross { display: block; }
   body.qp-host .qp-answered { font-size: 2rem; }
 }
 .qp-average { font-size: 1rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Several right answers: a box to tick on every tile, so that the choice does not rest on colour. */
+.qp-tick { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; border: 2px solid #fff; border-radius: 5px; color: transparent; font-weight: 800; }
+/* A tick takes room: two columns only where a name still fits, and nothing grows when chosen. */
+.qp-tiles.many.pairs, .qp-tiles.many.long { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.qp-tiles.many .qp-tile { gap: 4px 7px; padding-inline: 8px; }
+.qp-tiles.many .qp-tile svg, .qp-tiles.many .qp-tick { width: 1.2rem; height: 1.2rem; }
+.qp-tile[aria-pressed=true] { box-shadow: inset 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+.qp-tile[aria-pressed=true] .qp-tick { background: #fff; color: var(--ink); }
+/* Six options have to stay above "Potvrdit" on a phone. */
+@media (max-width: 600px) {
+  .qp-tiles.many.pairs, .qp-tiles.many.long { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qp-tiles.many .qp-tile { min-height: 3rem; padding: 4px 6px; gap: 3px 5px; font-size: .95rem; }
+  .qp-tiles.many .qp-tile svg, .qp-tiles.many .qp-tick { width: 1.05rem; height: 1.05rem; }
+}
+
+/* After the answer the globe may keep a right one behind it. */
+.qp-turn { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 9rem); margin: 0; padding: 6px 12px; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 750; font-size: .95rem; line-height: 1.25; box-shadow: 0 1px 5px #0007; pointer-events: none; }
+/* Result tiles are low, so that the explanation under them shows without scrolling. */
+@media (min-width: 601px) {
+  .qp-tiles.result { align-content: start; }
+  .qp-tiles.result .qp-tile { min-height: 0; row-gap: 0; padding-block: 3px; align-content: center; }
+  .qp-tiles.result .qp-tile-count { order: 1; }
+  .qp-tiles.result .qp-tile-note, .qp-tiles.result .qp-who { order: 2; }
+}
+@media (min-width: 1000px) {
+  body.qp-host .qp-tiles.result ~ .qp-answered { font-size: 1.5rem; }
+}

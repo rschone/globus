@@ -21,11 +21,13 @@ function cleanPlayer(p) {
 
 // Phones get the stored index of each option and item, so in a live game the stored order must say nothing.
 function mix(q, seed) {
-  const list = answerType(q) === 'choice' ? 'options' : q.type === 'order' ? 'items' : null
+  const list = ['choice', 'several'].includes(answerType(q)) ? 'options' : q.type === 'order' ? 'items' : null
   if (!list) return q
   const order = shuffled(q[list].map((_, i) => i), `${seed}:stored:${q.id}`)
   const moved = (i) => order.indexOf(i)
-  return { ...q, [list]: order.map((i) => q[list][i]), correct: list === 'items' ? q.correct.map(moved) : moved(q.correct) }
+  const correct = !Array.isArray(q.correct) ? moved(q.correct)
+    : list === 'items' ? q.correct.map(moved) : q.correct.map(moved).sort((a, b) => a - b)
+  return { ...q, [list]: order.map((i) => q[list][i]), correct }
 }
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
