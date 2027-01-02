@@ -1,5 +1,6 @@
 // Pure helpers of the play screens. No DOM: Node tests import this.
-import { fromXYZ, normLon, toXYZ } from '../geo.js'
+import { EARTH_RADIUS, fromXYZ, normLon, toXYZ } from '../geo.js'
+import { STATE_VERSION } from './session.js'
 
 /** Points along the shortest way between two places, as [lat, lon], both ends included. */
 export function greatCircle(a, b, step = 2) {
@@ -19,6 +20,71 @@ export function greatCircle(a, b, step = 2) {
     const { lat, lon } = fromXYZ(p)
     return [lat, lon]
   })
+}
+
+/**
+ * A river ([lon, lat] lines in no order) without the stretch before its mouth, so that a highlight does not show
+ * where it ends. The mouth is the lowest end of any line; `heightAt(lat, lon)` gives the height.
+ */
+export function withoutMouth(lines, heightAt) {
+  const drawn = (lines ?? []).filter((l) => l.length > 1)
+  if (!drawn.length) return []
+  const ends = drawn.flatMap((l) => [l[0], l.at(-1)])
+  const heights = ends.map(([x, y]) => heightAt(y, x))
+  const [mx, my] = ends[heights.indexOf(Math.min(...heights))]
+  const apart = ([ax, ay], [bx, by]) => {
+    const [u, v] = [toXYZ(ay, ax), toXYZ(by, bx)]
+    return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) * EARTH_RADIUS
+  }
+  const length = drawn.reduce((sum, l) => sum + l.reduce((s, p, i) => (i ? s + apart(l[i - 1], p) : s), 0), 0)
+  const cut = Math.max(40, Math.min(500, length * 0.15))
+  const out = []
+  for (const l of drawn) {
+    let run = []
+    for (const point of l) {
+      if (apart(point, [mx, my]) > cut) run.push(point)
+      else {
+        if (run.length > 1) out.push(run)
+        run = []
+      }
+    }
+    if (run.length > 1) out.push(run)
+  }
+  return out
+}
+
+/**
+ * The outlines of countries as pairs of [lat, lon]. Points closer than `fine` degrees are dropped and edges longer than
+ * `step` split so that they follow the sphere. The cuts a map makes at the 180th meridian and the pole are no borders.
+ */
+export function borderPairs(countries, { step = 1, fine = 0.05 } = {}) {
+  const out = []
+  const seam = (ax, ay, bx, by) => (Math.abs(ax) > 179.99 && Math.abs(bx) > 179.99) || (ay < -89.9 && by < -89.9)
+  for (const { polys } of countries)
+    for (const rings of polys)
+      for (const ring of rings) {
+        let [ax, ay] = ring[0]
+        for (let i = 1; i < ring.length; i++) {
+          const [bx, by] = ring[i]
+          const dx = normLon(bx - ax)
+          const far = Math.max(Math.abs(dx), Math.abs(by - ay))
+          if (far < fine && i < ring.length - 1) continue
+          if (!seam(ax, ay, bx, by)) {
+            const n = Math.max(1, Math.ceil(far / step))
+            for (let k = 0; k < n; k++)
+              out.push([ay + ((by - ay) * k) / n, ax + (dx * k) / n], [ay + ((by - ay) * (k + 1)) / n, ax + (dx * (k + 1)) / n])
+          }
+          ;[ax, ay] = [bx, by]
+        }
+      }
+  return out
+}
+
+/** Whether a globe at `a` {lat, lon, altitude} already shows what `b` would: a flight there would only unsettle. */
+export function aboutSame(a, b) {
+  const [u, v] = [toXYZ(a.lat, a.lon), toXYZ(b.lat, b.lon)]
+  const apart = (Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))) * 180) / Math.PI
+  return apart <= Math.max(0.5, b.altitude * 12) && Math.abs(Math.log(a.altitude / b.altitude)) <= 0.15
 }
 
 const degrees = (v) => `${v.toLocaleString('cs', { maximumFractionDigits: v < 10 ? 1 : 0 })}°`
@@ -139,6 +205,8 @@ export const secondsLeft = (seconds, startedAt, now) => Math.max(0, Math.ceil(se
 
 const KEY = 'globus-play'
 
+export const averageText = (percent) => `Průměr ${percent} %`
+
 /**
  * The unfinished run of this set in this mode, or null. Questions come from `set`, never from storage, which only
  * says which of them are being played. `storage()` returns localStorage, or anything like it, and may throw.
@@ -146,7 +214,8 @@ const KEY = 'globus-play'
 export function loadRun(storage, set, mode) {
   try {
     const run = JSON.parse(storage().getItem(KEY))
-    if (run?.set !== JSON.stringify(set) || run.mode !== mode || !['question', 'reveal'].includes(run.state?.phase)) return null
+    // A run of another version counts its points on another scale.
+    if (run?.set !== JSON.stringify(set) || run.mode !== mode || run.state?.v !== STATE_VERSION || !['question', 'reveal'].includes(run.state?.phase)) return null
     const questions = run.state.set.questions.map(({ id }) => set.questions.find((q) => q.id === id))
     if (!questions.every(Boolean) || !questions[run.state.index]) return null
     return { ...run, state: { ...run.state, set: { ...set, questions } } }

@@ -37,6 +37,7 @@ A static page. All data is files under `public/`, fetched by the browser. Only t
 | `src/combo.js` | search by name and the suggestion list, shared by tabs |
 | `src/timediff.js` | time difference calculation, no DOM |
 | `src/records/index.js` | record lists and the query matcher |
+| `src/records/view.js` | button texts of a list, and the political map borrowed for lists of states |
 
 `src/geo.js`, `src/data.js`, `src/timediff.js`, `src/places.js`, `src/filter.js`, `src/records/index.js`, `src/layers/currents.js`, `src/layers/plates-data.js`, `src/layers/quakes-data.js` and `src/layers/biomes.js` are imported by Node tests, as is `src/areas.js` (`src/places.js` also by `scripts/build-atlas.py`). Keep DOM and CSS imports out of them.
 

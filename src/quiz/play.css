@@ -197,3 +197,4 @@ body.qp-asking #stage canvas:focus-visible ~ .qp-cross { display: block; }
   body.qp-host .qp-clues li { font-size: 1.35rem; }
   body.qp-host .qp-answered { font-size: 2rem; }
 }
+.qp-average { font-size: 1rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

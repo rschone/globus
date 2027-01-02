@@ -70,9 +70,11 @@ export function riverPaths() {
 
 /**
  * Where to put the camera so that all `points` ([lon, lat]) show inside one of the `boxes` ([left, top, right, bottom]
- * in stage pixels), as close as possible. `cx`, `cy` is where the middle of the globe is drawn.
+ * in stage pixels), as close as possible. `cx`, `cy` is where the middle of the globe is drawn. With `centred` the
+ * points also end up in the middle of the box, not merely somewhere inside it. No point may land on a `covers` rectangle,
+ * something drawn over the globe.
  */
-export function fitView(points, { height, cx, cy, boxes, home, fov, minAltitude }) {
+export function fitView(points, { height, cx, cy, boxes, home, fov, minAltitude, centred = false, covers = [] }) {
   const dots = points.map(([lon, lat]) => toXYZ(lat, lon))
   const mean = fromXYZ([0, 1, 2].map((i) => dots.reduce((s, d) => s + d[i], 0)))
   const tan = Math.tan((fov * Math.PI) / 360)
@@ -81,23 +83,26 @@ export function fitView(points, { height, cx, cy, boxes, home, fov, minAltitude 
     const dist = 1 + altitude * (home - 1)
     let { lat, lon } = mean
     let fits = false
-    for (let i = 0; i < 12 && !fits; i++) {
+    for (let i = 0; i < 12; i++) {
       const c = toXYZ(lat, lon)
       const east = toXYZ(0, lon + 90)
       const north = toXYZ(lat + 90, lon)
       const dotWith = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
       let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
       let seen = true
+      let clear = true
       for (const d of dots) {
         const near = dotWith(d, c)
         // Close to the limb a line is too foreshortened to read.
         seen &&= near > 1 / dist + 0.1 * (1 - 1 / dist)
         const x = cx + (dotWith(d, east) / (dist - near)) * scale
         const y = cy - (dotWith(d, north) / (dist - near)) * scale
+        clear &&= !covers.some(([l, t, r, b]) => x > l && x < r && y > t && y < b)
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y)
       }
-      fits = seen && x0 >= left && x1 <= right && y0 >= top && y1 <= bottom
-      if (fits) break
+      fits = seen && clear && x0 >= left && x1 <= right && y0 >= top && y1 <= bottom
+      const off = Math.hypot(left + right - x0 - x1, top + bottom - y0 - y1)
+      if ((fits && (!centred || off < 8)) || i === 11) break
       const step = ((dist - 1) / scale) * (180 / Math.PI)
       lat = Math.max(-85, Math.min(85, lat + ((top + bottom - y0 - y1) / 2) * step))
       lon = normLon(lon - (((left + right - x0 - x1) / 2) * step) / Math.cos((lat * Math.PI) / 180))

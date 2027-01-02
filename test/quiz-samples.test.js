@@ -86,6 +86,29 @@ test('the clock question agrees with the time zones', () => {
   assert.equal(12 + offsetAt('Asia/Tokyo', jan) - offsetAt('Europe/Prague', jan), the('Zeměpisná dílna pro 6. a 7. třídu', 'Tokiu').value)
 })
 
+test('the Czech questions found on the map start from one view of Czechia with state borders', () => {
+  const cz = samples.find((s) => s.title === 'Česko').questions
+  const located = cz.filter((q) => q.target || q.options || q.items)
+  assert.equal(located.length, 9)
+  for (const q of located) assert.deepEqual([q.view, q.borders], [located[0].view, true], q.text)
+  assert.ok(inside({ name: 'Česko', kind: 'country', lat: 49.8, lon: 15.5 }, located[0].view.lat, located[0].view.lon))
+})
+
+test('the river asked about is shown, and the text names it', () => {
+  const shown = all.filter((q) => q.show)
+  assert.deepEqual(shown.map((q) => q.show.river), ['Dunaj', 'Rýn'])
+  for (const q of shown) {
+    assert.ok(q.text.includes(q.show.river), q.text)
+    assert.ok(read('river-paths')[q.show.river], q.text)
+  }
+})
+
+test('"Kdo jsem?" has ten riddles and no clue said twice', () => {
+  const who = samples.find((s) => s.title.startsWith('Kdo jsem?')).questions
+  assert.equal(who.length, 10)
+  for (const q of who) assert.equal(new Set(q.clues).size, q.clues.length)
+})
+
 test('no answer is given away by an earlier question of its set', () => {
   // "1 603" is the number 1603.
   const plain = (t) => t.replace(/(\d)\s(?=\d{3})/g, '$1').toLocaleLowerCase('cs')

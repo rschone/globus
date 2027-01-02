@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  amountText, coordError, crowdFit, forgetRun, liveLeft, pinText, podium, tally, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, praise, pointsText,
+  aboutSame, amountText, borderPairs, coordError, crowdFit, forgetRun, liveLeft, pinText, podium, withoutMouth, tally, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, praise, pointsText,
   saveRun, secondsLeft, sentence,
 } from '../src/quiz/play-logic.js'
+import { fitView } from '../src/data.js'
+import { REGIONS } from '../src/quiz/model.js'
+import { STATE_VERSION } from '../src/quiz/session.js'
 
 test('the way between two places starts and ends at them and stays short across the date line', () => {
   const way = greatCircle({ lat: 0, lon: 170 }, { lat: 0, lon: -170 })
@@ -32,7 +35,7 @@ test('an unfinished run comes back only for the same set and mode, with the ques
   const data = new Map()
   const storage = () => ({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) })
   const set = { title: 'a', questions: [{ id: 'x', text: 'first' }, { id: 'y', text: 'second' }] }
-  saveRun(storage, set, 'solo', { phase: 'question', index: 0, set: { questions: [{ id: 'y', text: 'changed in storage' }] } })
+  saveRun(storage, set, 'solo', { v: STATE_VERSION, phase: 'question', index: 0, set: { questions: [{ id: 'y', text: 'changed in storage' }] } })
   assert.equal(loadRun(storage, set, 'solo').state.set.questions[0].text, 'second')
   assert.equal(loadRun(storage, set, 'teams'), null)
   assert.equal(loadRun(storage, { ...set, title: 'b' }, 'solo'), null)
@@ -94,7 +97,7 @@ test('a saved run keeps how many clues were uncovered', () => {
   const data = new Map()
   const storage = () => ({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) })
   const set = { title: 'a', questions: [{ id: 'x' }] }
-  saveRun(storage, set, 'solo', { phase: 'question', index: 0, set, clues: { x: 3 } })
+  saveRun(storage, set, 'solo', { v: STATE_VERSION, phase: 'question', index: 0, set, clues: { x: 3 } })
   assert.deepEqual(loadRun(storage, set, 'solo').state.clues, { x: 3 })
 })
 
@@ -128,4 +131,66 @@ test('shared places stand on one step of the podium', () => {
   assert.deepEqual(podium(rows).map((s) => [s.place, s.rows.length]), [[1, 2], [3, 1]])
   assert.deepEqual(podium([]), [])
   assert.deepEqual(podium([{ name: 'a', place: 1, points: 0 }, { name: 'b', place: 1, points: 0 }]), [])
+})
+
+test('a highlighted river stops short of its mouth, whatever way its lines run', () => {
+  const heightAt = (lat) => lat * 100
+  const line = [[0, 20], [0, 16], [0, 12], [0, 8], [0, 4], [0, 1], [0, 0]]
+  for (const lines of [[line], [[...line].reverse()]]) {
+    const out = withoutMouth(lines, heightAt).flat().map(([, lat]) => lat).sort((a, b) => a - b)
+    assert.deepEqual(out, [4, 8, 12, 16, 20])
+  }
+  assert.deepEqual(withoutMouth([], heightAt), [])
+  assert.deepEqual(withoutMouth(undefined, heightAt), [])
+  assert.deepEqual(withoutMouth([[[0, 0]]], heightAt), [])
+})
+
+test('borders follow the sphere, drop needless points and leave out the cuts of the map', () => {
+  const country = (ring) => [{ polys: [[ring]] }]
+  assert.equal(borderPairs(country([[0, 0], [3, 0]])).length, 6)
+  assert.equal(borderPairs(country([[0, 0], [0.01, 0], [0.5, 0]]), { fine: 0.1 }).length, 2)
+  assert.equal(borderPairs(country([[180, 10], [180, 20]])).length, 0)
+  assert.equal(borderPairs(country([[0, -90], [10, -90]])).length, 0)
+  assert.equal(borderPairs(country([[179.5, 0], [-179.5, 0]])).length, 2)
+})
+
+test('a run saved with the old count of points is not taken up again', () => {
+  const set = { title: 's', questions: [{ id: 'a' }] }
+  const kept = new Map()
+  const storage = () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) })
+  const state = { v: STATE_VERSION, phase: 'question', index: 0, set }
+  saveRun(storage, set, 'solo', state)
+  assert.ok(loadRun(storage, set, 'solo'))
+  saveRun(storage, set, 'solo', { ...state, v: undefined })
+  assert.equal(loadRun(storage, set, 'solo'), null)
+})
+
+test('the globe stays where it already shows the region, and moves when it does not', () => {
+  const home = { lat: 50, lon: 15, altitude: 0.3 }
+  assert.equal(aboutSame({ lat: 51, lon: 16, altitude: 0.31 }, home), true)
+  assert.equal(aboutSame({ lat: 50, lon: 15, altitude: 0.1 }, home), false)
+  assert.equal(aboutSame({ lat: 20, lon: 15, altitude: 0.3 }, home), false)
+  assert.equal(aboutSame({ lat: 0, lon: -179.9, altitude: 1 }, { lat: 0, lon: 179.9, altitude: 1 }), true)
+})
+
+test('a narrow screen steps further back than a wide one to show the same region, and shows all of it', () => {
+  const globe = { home: 3.6, fov: 38, minAltitude: 0.02 }
+  for (const { fit } of REGIONS.slice(0, 4)) {
+    const wide = fitView(fit, { ...globe, height: 800, cx: 465, cy: 400, boxes: [[48, 72, 800, 736]] })
+    const narrow = fitView(fit, { ...globe, height: 470, cx: 195, cy: 235, boxes: [[8, 98, 382, 414]] })
+    assert.ok(wide.fits && narrow.fits && narrow.altitude > wide.altitude)
+  }
+})
+
+test('the smaller Europe rests closer than the whole of it', () => {
+  const at = (region) => fitView(region.fit, { home: 3.6, fov: 38, minAltitude: 0.02, height: 470, cx: 195, cy: 235, boxes: [[8, 98, 382, 414]] }).altitude
+  assert.ok(at(REGIONS[1]) < 0.8 * at(REGIONS[2]))
+})
+
+
+test('no point of a fitted view lies under what covers the globe', () => {
+  const frame = { home: 3.6, fov: 38, minAltitude: 0.06, height: 390, cx: 195, cy: 195, boxes: [[8, 8, 382, 378]], centred: true }
+  const free = fitView(REGIONS[3].fit, frame)
+  const covered = fitView(REGIONS[3].fit, { ...frame, covers: [[150, 0, 390, 70]] })
+  assert.ok(free.fits && covered.fits && covered.altitude > free.altitude)
 })

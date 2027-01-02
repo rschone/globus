@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateSet } from '../src/quiz/model.js'
-import { MODES, allAnswered, create, deadline, reduce, standings, summary, view } from '../src/quiz/session.js'
+import { commonView, validateSet } from '../src/quiz/model.js'
+import { MODES, STATE_VERSION, allAnswered, create, deadline, reduce, standings, summary, view } from '../src/quiz/session.js'
 import { localChannel } from '../src/quiz/channel.js'
 
 const set = validateSet({ v: 1, title: 'Sada', questions: [
@@ -38,7 +38,7 @@ test('a whole game in each mode, without mutation, as plain JSON', () => {
       assert.deepEqual(JSON.parse(JSON.stringify(s)), s)
     }
     assert.equal(s.phase, 'done')
-    assert.deepEqual(standings(s).map((r) => [r.id, r.points, r.correct, r.place]), [['a', 2000, 2, 1], ['b', 0, 0, 2]])
+    assert.deepEqual(standings(s).map((r) => [r.id, r.points, r.correct, r.place]), [['a', 200, 2, 1], ['b', 0, 0, 2]])
     assert.deepEqual(summary(s).map((r) => [r.question.id, r.right, r.wrong.map((w) => w.player), r.missing]),
       [['c', ['a'], ['b'], []], ['g', ['a'], [], ['b']]])
   }
@@ -89,7 +89,7 @@ test('a player leaving mid-question drops out, and can come back', () => {
   assert.equal(reduce(s, { type: 'leave', id: 'b' }, ctx), s)
   assert.deepEqual(standings(run(s, reveal)).map((r) => r.id), ['a'])
   s = run(s, { type: 'join', player: players[1] }, reveal)
-  assert.equal(standings(s)[0].points, 1000)
+  assert.equal(standings(s)[0].points, 100)
   assert.equal(run(game('live'), { type: 'leave', id: 'b' }).players.length, 1)
 })
 
@@ -107,8 +107,8 @@ test('end in the middle of a question does not give it away', () => {
 })
 
 test('adjust moves points', () => {
-  const s = run(game(), start, { type: 'adjust', player: 'b', by: 300 }, { type: 'adjust', player: 'b', by: -100 })
-  assert.deepEqual(standings(s)[0], { id: 'b', name: 'Bob', points: 200, correct: 0, answered: 0, place: 1 })
+  const s = run(game(), start, { type: 'adjust', player: 'b', by: 210 }, { type: 'adjust', player: 'b', by: -10 })
+  assert.deepEqual(standings(s)[0], { id: 'b', name: 'Bob', points: 200, correct: 0, answered: 0, average: 0, place: 1 })
   for (const by of [NaN, Infinity, '5', 0]) assert.equal(reduce(s, { type: 'adjust', player: 'b', by }, ctx), s)
   assert.equal(reduce(s, { type: 'adjust', player: 'zzz', by: 1 }, ctx), s)
 })
@@ -116,11 +116,11 @@ test('adjust moves points', () => {
 test('host time decides: speed points, and late answers in a live game', () => {
   const at = (state, ms) => reduce(state, { ...pick(state, 'a', 0), at: 0 }, { ...ctx, now: NOW + ms })
   const fast = run(game('live', { speed: true }), start)
-  assert.equal(at(fast, 15000).answers.c.a.points, 750)
-  assert.equal(at(fast, 30500).answers.c.a.points, 500)
+  assert.equal(at(fast, 15000).answers.c.a.points, 75)
+  assert.equal(at(fast, 30500).answers.c.a.points, 50)
   assert.equal(at(fast, 32000), fast)
   const teams = run(game('teams'), start)
-  assert.equal(at(teams, 90000).answers.c.a.points, 1000)
+  assert.equal(at(teams, 90000).answers.c.a.points, 100)
 })
 
 const keys = (x, out = []) => {
@@ -133,7 +133,7 @@ test('before reveal no view says anything about the answer', () => {
   let s = game('live')
   s = run(s, start, pick(s, 'a', 0), pick(s, 'b', 1))
   for (const [role, id] of [['player', 'a'], ['player', 'b'], ['host'], ['player']]) {
-    const v = view(s, role, id)
+    const { commonView: _, ...v } = view(s, role, id)
     const seen = role === 'host' ? ['a', 'b'] : id ? [id] : []
     assert.deepEqual(v.answered, seen)
     assert.deepEqual(v.players.map((p) => p.id), seen.length ? seen : [])
@@ -206,7 +206,7 @@ test('a game with the new types in each mode stays plain JSON', () => {
       assert.deepEqual(JSON.parse(JSON.stringify(s)), s)
     }
     assert.equal(s.phase, 'done')
-    assert.deepEqual(standings(s).map((r) => [r.id, r.points]), [['a', 1750], ['b', 1000]])
+    assert.deepEqual(standings(s).map((r) => [r.id, r.points]), [['a', 175], ['b', 100]])
   }
 })
 
@@ -228,14 +228,14 @@ test('the clue event works only in a question with a clue left', () => {
 
 test('an answer keeps the clue count of its own moment', () => {
   let s = run(newGame(), start, answer('a', 0, 'k'), answer('b', 0, 'k'))
-  assert.equal(s.answers.k.a.points, 1000)
+  assert.equal(s.answers.k.a.points, 100)
   s = run(s, clue, clue)
   assert.equal(s.answers.k.a.clues, 1)
   s = run(s, answer('a', 0, 'k'), reveal)
-  assert.deepEqual([s.answers.k.a.clues, s.answers.k.a.points, s.answers.k.b.clues, s.answers.k.b.points], [3, 500, 1, 1000])
+  assert.deepEqual([s.answers.k.a.clues, s.answers.k.a.points, s.answers.k.b.clues, s.answers.k.b.points], [3, 50, 1, 100])
   const timed = run(newGame('live', { speed: true, seconds: 30 }), start, clue, clue)
   const slow = reduce(timed, pick(timed, 'a', 0, 'k'), { ...ctx, now: NOW + 30000 })
-  assert.equal(slow.answers.k.a.points, 250)
+  assert.equal(slow.answers.k.a.points, 25)
 })
 
 test('covered clues, notes and places are in no view before the reveal', () => {
@@ -253,7 +253,7 @@ test('covered clues, notes and places are in no view before the reveal', () => {
   assert.deepEqual(shown.clues.texts, TEXTS.slice(0, 1))
   const ordering = run(newGame(), start, reveal, next)
   for (const role of ['host', 'player']) {
-    const v = view(ordering, role, 'a')
+    const { commonView: _, ...v } = view(ordering, role, 'a')
     assert.equal(v.clues, null)
     for (const key of keys(v)) assert.ok(!['note', 'lat', 'lon', 'correct'].includes(key), key)
     assert.ok(!strings(v).includes('údaj'))
@@ -266,7 +266,7 @@ test('a run saved before clues existed goes on, and a saved count comes back', (
   const { clues, ...old } = run(game(), start)
   const s = run(old, answer('a', 0), reveal, next, clue)
   assert.equal(s.phase, 'question')
-  assert.equal(s.answers.c.a.points, 1000)
+  assert.equal(s.answers.c.a.points, 100)
   assert.equal('clues' in s.answers.c.a, false)
   const { clues: none, ...bare } = run(newGame(), start)
   assert.equal(view(bare, 'host').clues.texts.length, 1)
@@ -347,8 +347,54 @@ test('the deadline is the time limit and the grace, and answers in the grace sti
   assert.equal(deadline(game('live')), null)
   const s = run(game('live'), start)
   assert.equal(deadline(s), NOW + 31000)
-  assert.equal(reduce(s, pick(s, 'a', 0), { ...ctx, now: deadline(s) }).answers.c.a.points, 1000)
+  assert.equal(reduce(s, pick(s, 'a', 0), { ...ctx, now: deadline(s) }).answers.c.a.points, 100)
   assert.equal(reduce(s, pick(s, 'a', 0), { ...ctx, now: deadline(s) + 1 }), s)
   assert.equal(deadline(run(s, reveal)), null)
   assert.equal(deadline(run(s, reveal, next)), null)
+})
+
+test('the average is the percent of all played questions, without corrections', () => {
+  let s = run(game(), start)
+  assert.deepEqual(standings(s).map((r) => r.average), [0, 0])
+  s = run(s, answer('a', 0), answer('b', 1), reveal)
+  assert.deepEqual(standings(s).map((r) => [r.id, r.average]), [['a', 100], ['b', 0]])
+  s = run(s, next, reveal, { type: 'adjust', player: 'a', by: 500 }, { type: 'adjust', player: 'b', by: -10 })
+  assert.deepEqual(standings(s).map((r) => [r.id, r.points, r.average]), [['a', 600, 50], ['b', -10, 0]])
+  assert.equal(view(s, 'host').standings[0].average, 50)
+  let late = run(game('live'), start, reveal, join('z'), next)
+  late = run(late, { type: 'answer', player: 'z', question: 'g', answer: { lat: 23, lon: 13 } }, reveal)
+  assert.deepEqual(view(late, 'player', 'z').standings.map((r) => r.average), [50])
+  assert.equal(game().v, STATE_VERSION)
+})
+
+test('a phone is told the river only when the text names it', () => {
+  const river = (text) => validateSet({ v: 1, title: 'x', questions: [{ id: 'r', type: 'number', text, value: 1, full: 0, zero: 1, show: { river: 'Dunaj' } }] }).set
+  for (const [text, told] of [['Která řeka svítí?', false], ['Kolik států má Dunaj?', true]]) {
+    for (const mode of MODES) {
+      const s = run(create({ set: river(text), mode, players }), start)
+      assert.equal('show' in view(s, 'player', 'a').question, mode !== 'live' || told, `${mode} ${text}`)
+      assert.deepEqual(view(s, 'host').question.show, { river: 'Dunaj' })
+      if (mode === 'live' && !told) assert.doesNotMatch(JSON.stringify(view(s, 'player', 'a')), /Dunaj/)
+      assert.deepEqual(view(run(s, reveal), 'player', 'a').solution.show, { river: 'Dunaj' })
+    }
+  }
+})
+
+test('every screen gets the view the set shares, from the first screen on', () => {
+  const at = (id, lat, lon) => ({ id, type: 'globe', text: 'Kde?', target: { lat, lon }, full: 1, zero: 2 })
+  const europe = validateSet({ v: 1, title: 'x', questions: [at('a', 48, 2), at('b', 52, 13)] }).set
+  for (const mode of MODES) {
+    let s = create({ set: europe, mode, players })
+    for (const e of [null, start, reveal, { type: 'end' }]) {
+      if (e) s = run(s, e)
+      for (const role of ['host', 'player']) assert.deepEqual(view(s, role, 'a').commonView, commonView(europe.questions))
+    }
+  }
+  assert.equal(view(game(), 'host').commonView.lat, 2)
+  const one = { ...europe, questions: europe.questions.slice(1) }
+  assert.equal(create({ set: one }).commonView, null)
+  assert.deepEqual(create({ set: one, commonView: commonView(europe.questions) }).commonView, commonView(europe.questions))
+  assert.equal(create({ set: europe, commonView: null }).commonView, null)
+  const { commonView: gone, ...old } = run(create({ set: europe }), start)
+  assert.deepEqual(view(old, 'host').commonView, gone)
 })

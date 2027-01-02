@@ -1,8 +1,11 @@
 // One game as a pure state machine. The state is plain JSON and holds the answers: screens get only view().
 import { MAX_PLAYERS as LIVE_PLAYERS } from '../live/protocol.js'
-import { LIMITS, answerType, cleanAnswer, grade, isId, points, publicQuestion, shuffled } from './model.js'
+import { LIMITS, MAX_POINTS, answerType, cleanAnswer, commonView, grade, isId, points, publicQuestion, shuffled } from './model.js'
 
 export const MODES = ['solo', 'teams', 'live']
+
+/** Raised when a kept state no longer fits: 2 since a question is worth 100 points. */
+export const STATE_VERSION = 2
 
 // A phone's answer sent in time may reach the host a moment late.
 const GRACE_MS = 1000
@@ -32,7 +35,7 @@ const timed = (q, seconds) => (seconds === 0 || (Number.isInteger(seconds) && se
   ? { ...q, seconds: seconds || null } : q)
 
 /** A live game takes no `seed` from outside unless it is secret and new for every game. */
-export function create({ set, mode = 'solo', players = [], seed = mode === 'live' ? randomSeed() : 1, speed = false, seconds = null }) {
+export function create({ set, mode = 'solo', players = [], seed = mode === 'live' ? randomSeed() : 1, speed = false, seconds = null, commonView: rest }) {
   const list = []
   for (const p of players.map(cleanPlayer))
     if (p && !list.some((q) => q.id === p.id)) list.push(p)
@@ -40,7 +43,8 @@ export function create({ set, mode = 'solo', players = [], seed = mode === 'live
   const copy = clone(set)
   copy.questions = copy.questions.map((q) => timed(mode === 'live' ? mix(q, seed) : q, seconds))
   return {
-    set: copy, mode, seed, speed: Boolean(speed), players: list,
+    // A retry of some questions passes the view of the whole set.
+    v: STATE_VERSION, set: copy, mode, seed, commonView: rest === undefined ? commonView(set.questions) : clone(rest), speed: Boolean(speed), players: list,
     phase: 'lobby', index: 0, startedAt: null, answers: {}, revealed: [], adjust: {}, clues: {},
   }
 }
@@ -137,7 +141,10 @@ export function deadline(state) {
   return seconds && state.startedAt !== null ? state.startedAt + seconds * 1000 + GRACE_MS : null
 }
 
-/** Best first; equal points share a place. Only revealed questions count. */
+/**
+ * Best first; equal points share a place. Only revealed questions count. `average` is the percent of all of them,
+ * an unanswered one as nothing, without the host's corrections.
+ */
 export function standings(state) {
   const rows = playing(state).map(({ id, name }) => {
     const given = state.revealed.map((q) => answersTo(state, q)[id]).filter(Boolean)
@@ -146,6 +153,7 @@ export function standings(state) {
       points: given.reduce((sum, a) => sum + a.points, Object.hasOwn(state.adjust, id) ? state.adjust[id] : 0),
       correct: given.filter((a) => a.result.correct).length,
       answered: given.length,
+      average: state.revealed.length ? Math.max(0, Math.min(100, Math.round((100 * given.reduce((sum, a) => sum + a.points, 0)) / (MAX_POINTS * state.revealed.length)))) : 0,
     }
   }).sort((a, b) => b.points - a.points)
   rows.forEach((row, i) => { row.place = i && rows[i - 1].points === row.points ? rows[i - 1].place : i + 1 })
@@ -184,8 +192,9 @@ export function view(state, role, playerId) {
   const out = {
     role: host ? 'host' : 'player', mode: state.mode, title: state.set.title, phase, index,
     total: state.set.questions.length,
+    commonView: state.commonView === undefined ? commonView(state.set.questions) : state.commonView,
     players: here.filter((p) => own(p.id)).map(({ id, name }) => ({ id, name })),
-    question: asked ? publicQuestion(q, `${state.seed}:${q.id}`) : null,
+    question: asked ? publicQuestion(q, `${state.seed}:${q.id}`, { hideRiver: state.mode === 'live' && !host }) : null,
     answered: Object.keys(given).filter(own),
     startedAt: asked ? state.startedAt : null,
     endsAt: asked && q.seconds && state.startedAt !== null ? state.startedAt + q.seconds * 1000 : null,

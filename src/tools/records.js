@@ -2,6 +2,7 @@ import { h } from '../dom.js'
 import { dot } from '../globe.js'
 import { fold, fromXYZ, toXYZ } from '../geo.js'
 import records, { matchLists } from '../records/index.js'
+import { borrowedMap, sizeLabel } from '../records/view.js'
 import '../records.css'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -19,6 +20,9 @@ export default {
   mount(el, app) {
     this.app = app
     this.list = null
+    // A list of states is read on the map of states.
+    this.map = borrowedMap('political', () => document.querySelector('[name=map]:checked').value, (id) => app.setMap(id))
+    document.querySelector('#maps').addEventListener('change', () => this.map.chosen())
     this.input = h('input', { id: 'record-q', type: 'text', autocomplete: 'off', spellcheck: false, placeholder: 'nejhlubší jezero' })
     this.results = h('div', { className: 'records' })
     this.form = h('form', { className: 'search', role: 'search' },
@@ -42,6 +46,7 @@ export default {
   },
   enter() {
     if (!this.list) return
+    this.map.need(this.list.states)
     this.syncNames(this.quiz)
     this.overview()
     if (this.wantFocus) {
@@ -50,7 +55,7 @@ export default {
     }
     this.wantFocus = false
   },
-  exit() { this.syncNames(false); this.clear() },
+  exit() { this.syncNames(false); this.map.need(false); this.clear() },
   clear() { this.app.globe.setOverlay('tool'); this.app.labels.pin('tool') },
   /** A quiz hides the names on the map, which would give the answers away, and then puts the pupil's choice back. */
   syncNames(hide) {
@@ -95,9 +100,11 @@ export default {
     this.count = this.asked
     this.browse.hidden = true
     this.detail.hidden = false
+    this.map.fresh()
     this.render()
     this.wantFocus = this.app.tool !== this
     if (this.wantFocus) return
+    this.map.need(list.states)
     this.overview()
     this.detail.querySelector('h3').focus({ preventScroll: true })
     this.app.reveal(this.detail)
@@ -165,9 +172,8 @@ export default {
     const chip = (key, text, pressed, onclick) => h('button', { type: 'button', textContent: text, onclick, 'data-key': key, 'aria-pressed': pressed })
 
     const sizes = list.ranked === false ? [] : [...new Set([1, Math.min(5, max), this.asked, max])].sort((a, b) => a - b)
-    const label = (n) => (n === 1 ? 'Jen první' : n === max && n !== 5 ? `${n < 5 ? 'Všechny' : 'Všech'} ${n}` : n === 5 ? 'Prvních pět' : `${n < 5 ? 'První' : 'Prvních'} ${n}`)
     const counts = sizes.length > 1 && h('div', { className: 'chips', role: 'group', 'aria-label': 'Kolik jich ukázat' },
-      ...sizes.map((n) => chip(`n${n}`, label(n), n === this.count, () => {
+      ...sizes.map((n) => chip(`n${n}`, sizeLabel(n, list), n === this.count, () => {
         this.count = n
         if (this.selected >= n) this.selected = 0
         this.render()
@@ -194,6 +200,7 @@ export default {
     this.detail.replaceChildren(...[
       h('button', { type: 'button', className: 'back hint', textContent: '← Všechny žebříčky', onclick: () => this.back(), 'data-key': 'back' }),
       h('h3', { tabIndex: -1 }, list.title),
+      list.why && h('p', { className: 'hint' }, list.why),
       counts,
       h('div', { className: 'chips' }, chip('quiz', 'Zkoušení', this.quiz, () => {
         this.quiz = !this.quiz

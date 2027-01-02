@@ -555,13 +555,13 @@ test('a game is made only of a valid set, known options and safe shapes', () => 
   assert.deepEqual(prepareGame({ set, shapes: { g: huge } }), { error: 'too-big' })
 })
 
-async function room({ options, shapes = { g: russia } } = {}) {
+async function room({ options, shapes = { g: russia }, set: own = set } = {}) {
   const now = clock()
   const store = memory()
   const sockets = []
   const peers = () => sockets.filter((p) => p.role && !p.closed)
   let game = createGame(store, { now, peers })
-  const hostKey = await game.create(prepareGame({ set, shapes, options }))
+  const hostKey = await game.create(prepareGame({ set: own, shapes, options }))
   function socket() {
     const peer = { sent: [], send: (m) => peer.sent.push(m), close: () => { peer.closed = true }, save() {} }
     peer.say = (message) => game.receive(peer, typeof message === 'string' ? message : JSON.stringify(message))
@@ -714,7 +714,7 @@ test('a dropped child and host come back, also after a restart', async () => {
   await back.say({ type: 'rejoin', id: a.pid, key: a.key })
   assert.deepEqual(back.view().mine, { lat: 60, lon: 90 })
   await b.event(at('g', 0, 0))
-  assert.equal(back.view().standings[0].points, 1000)
+  assert.equal(back.view().standings[0].points, 100)
 })
 
 test('a removed child stays out, one who left may come again, and the last one waited for reveals', async () => {
@@ -766,4 +766,35 @@ test('nonsense is ignored and, repeated, closes; so does a flood', async () => {
   const b = await r.join('B')
   for (let i = 0; i < 100 && !b.closed; i++) await b.event({ type: 'leave', id: 'x' })
   assert.ok(b.closed)
+})
+
+test('view, show and borders pass the server checks, and a phone does not learn the river', () => {
+  const question = { id: 'r', type: 'choice', text: 'Která řeka svítí?', options: [{ text: 'ano' }, { text: 'ne' }], correct: 0, view: { lat: 100, lon: 0, altitude: 9 }, show: { river: 'Dunaj' }, borders: true }
+  const { set } = prepareGame({ set: { v: 1, title: 'x', questions: [question, { ...question, id: 's', show: { river: 'Nikde' } }] } })
+  assert.deepEqual([set.questions[0].view, set.questions[0].show, set.questions[0].borders], [{ lat: 90, lon: 0, altitude: 1.2 }, { river: 'Dunaj' }, true])
+  assert.equal('show' in set.questions[1], false)
+  assert.deepEqual(prepareGame({ set: { v: 1, title: 'x', questions: [{ ...question, view: 'x' }] } }), { error: 'bad-set' })
+})
+
+test('a game kept with points of the old scale is over, one without answers goes on', async () => {
+  for (const answered of [true, false]) {
+    const r = await room()
+    const a = await r.join('A')
+    await r.join('B')
+    await r.host.event({ type: 'start' })
+    if (answered) await a.event(at('g', 60, 90))
+    const { v, ...core } = r.store.get('core')
+    r.store.put('core', core)
+    r.restart()
+    assert.equal(r.game.exists(), !answered)
+    assert.equal(r.store.map.size === 0, answered)
+  }
+})
+
+test('the host and a phone get the view the set shares', async () => {
+  const at = (id, lat, lon) => ({ id, type: 'globe', text: 'Kde?', target: { lat, lon }, full: 1, zero: 2 })
+  const r = await room({ set: { v: 1, title: 'x', questions: [at('a', 48, 2), at('b', 52, 13)] } })
+  const a = await r.join('A')
+  await r.host.event({ type: 'start' })
+  assert.deepEqual([r.host.view().commonView.lat, a.view().commonView.lat], [48, 48])
 })

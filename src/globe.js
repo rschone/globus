@@ -339,6 +339,16 @@ export function line(points, color, width = 3, { casing = true, opacity = 1, r =
   return [...(casing ? [make('#ffffff', width + 3, 2, false)] : []), make(color, width, 3, dashed)]
 }
 
+/** Many separate pieces of line, as pairs of [lat, lon], in one object and without a texture. */
+export function pieces(pairs, color, width = 1.5, { opacity = 1, r = 1.0007 } = {}) {
+  const l = new LineSegments2(
+    new LineSegmentsGeometry().setPositions(pairs.flatMap(([lat, lon]) => toXYZ(lat, lon, r))),
+    new LineMaterial({ color, linewidth: width, transparent: true, opacity, depthWrite: false }),
+  )
+  l.renderOrder = 1
+  return l
+}
+
 export const parallel = (lat, from = -180, to = 180) => {
   const n = Math.max(2, Math.ceil(Math.abs(to - from) / 1.5))
   return Array.from({ length: n + 1 }, (_, i) => [lat, from + ((to - from) * i) / n])

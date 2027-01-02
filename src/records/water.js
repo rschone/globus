@@ -96,7 +96,7 @@ export default [
       item('Indický oceán', -24, 78, 70560000, 'mezi Afrikou, Asií a Austrálií', '', est),
       item('Jižní oceán', -62, 20, 21960000, 'kolem Antarktidy', '', est),
       item('Severní ledový oceán', 82, -165, 15558000, 'kolem severního pólu', '', est),
-    ]),
+    ], { complete: true }),
   list('oceans-depth', 'Největší hloubky oceánů', 'm', ['nejhlubsi ocean', 'nejhlubsi misto oceanu'],
     'Hloubky se s novými měřeními mění. U Jižního oceánu se uvádí i 7334 m.',
     en('Oceanic_trench'), [
@@ -105,7 +105,7 @@ export default [
       item('Jižní oceán', -60.3, -24.5, 7432, 'jižní konec Jihosandwichského příkopu', '', est),
       item('Indický oceán', -10.3, 110, 7258, 'Jávský příkop', 'Různé zdroje uvádějí 7192 až 7725 m.', est),
       item('Severní ledový oceán', 79.14, 2.8, 5550, 'prohlubeň Molloy', 'Některé zdroje uvádějí 5449 m.', est),
-    ]),
+    ], { complete: true }),
   list('deepest-trenches', 'Nejhlubší oceánské příkopy', 'm', ['nejhlubsi prikop', 'nejhlubsi misto na zemi'],
     'Všech pět leží v Tichém oceánu. Některé zdroje dávají Kurilsko-kamčatskému příkopu přes 10 000 m, novější měření asi 9600 m.',
     en('Oceanic_trench'), [

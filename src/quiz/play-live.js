@@ -4,7 +4,7 @@ import { pinTag } from '../live/qr.js'
 import { dot } from '../globe.js'
 import { formatPoint } from '../geo.js'
 import { answerType, parseNumber, points } from './model.js'
-import { amountText, liveLeft, outOf, pinText, plural, podium, pointsText, tally } from './play-logic.js'
+import { amountText, averageText, liveLeft, outOf, pinText, plural, podium, pointsText, tally } from './play-logic.js'
 
 const LOST = 'Spojení se přerušilo, připojuji znovu…'
 const GONE = {
@@ -124,11 +124,12 @@ export function liveScreens(k) {
     const missed = v.summary.filter((r) => r.wrong.length || r.missing.length)
     const scored = row?.points > 0
     const praised = scored && row.place <= 3
-    status.textContent = scored ? `Konec hry. ${rank(row)}` : 'Konec hry.'
+    status.textContent = [`Konec hry.`, scored && rank(row), row && `${averageText(row.average)}.`].filter(Boolean).join(' ')
     return [
       k.top(v.title, v.total, v.total, button('Zavřít', leave, { className: 'qp-quit' })),
       h('h2', { className: 'qp-question', tabIndex: -1, 'data-focus': '' }, praised ? `Skvělé, jsi na ${row.place}. místě!` : 'Konec hry'),
       scored && h('p', { className: 'qp-big' }, pointsText(row.points)),
+      row && h('p', { className: 'qp-average' }, averageText(row.average)),
       scored && h('p', {}, praised ? `Správně ${row.correct} z ${v.total}.` : `${rank(row)} Správně ${row.correct} z ${v.total}.`),
       row && !scored && h('p', {}, 'Tentokrát bez bodů. Příště to vyjde líp.'),
       missed.length ? h('h3', {}, 'Tohle si zopakuj') : null,
@@ -156,10 +157,11 @@ export function liveScreens(k) {
     ]
   }
 
-  const best = (rows) => h('ol', { className: 'qp-standings' }, ...rows.map((r) => h('li', {},
+  const best = (rows, average = false) => h('ol', { className: 'qp-standings' }, ...rows.map((r) => h('li', {},
     h('span', { className: 'qp-place' }, `${r.place}.`),
     h('span', { className: 'qp-name' }, r.name),
-    h('b', {}, pointsText(r.points)))))
+    h('b', {}, pointsText(r.points)),
+    average && h('span', { className: 'qp-average' }, averageText(r.average)))))
 
   /** Every child, so that a name that must not be on the wall can be taken out. */
   function roster() {
@@ -204,8 +206,10 @@ export function liveScreens(k) {
       steps.length && h('ol', { className: 'qp-podium' }, ...steps.map((s) => h('li', { className: `p${s.place}` },
         h('b', { className: 'qp-step' }, `${s.place}.`),
         h('span', { className: 'qp-name' }, s.rows.map((r) => r.name).join(', ')),
-        h('span', {}, pointsText(s.rows[0].points))))),
-      rest.length ? h('details', { className: 'qp-roster' }, h('summary', { 'data-key': 'rest' }, `Další místa (${rest.length})`), best(rest)) : null,
+        h('span', { className: 'qp-score' }, h('b', {}, pointsText(s.rows[0].points)),
+          // Equal points may come with different averages: a teacher's correction counts in one of them only.
+          h('span', { className: 'qp-average' }, [...new Set(s.rows.map((r) => averageText(r.average)))].join(', ')))))),
+      rest.length ? h('details', { className: 'qp-roster' }, h('summary', { 'data-key': 'rest' }, `Další místa (${rest.length})`), best(rest, true)) : null,
       h('h3', {}, 'Otázky'),
       h('ul', { className: 'qp-mistakes' }, ...v.summary.map((r) => {
         const n = r.right.length + r.wrong.length + r.missing.length
@@ -261,7 +265,7 @@ export function liveScreens(k) {
     const q = v.question
     if (v.phase === 'question') {
       if (sent?.question !== q.id) sent = null
-      k.onQuestion(q)
+      k.onQuestion(q, v.commonView)
       const a = mine()
       if (!host && a?.lat !== undefined) k.globe.setOverlay('quiz', dot(a.lat, a.lon, '#1257a6', 0.022))
       if (host || a) k.shrinkGlobe(false)

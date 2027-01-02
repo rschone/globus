@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LIMITS, TYPES, answerType, blank, cleanAnswer, grade, newId, parseNumber, points, publicQuestion, seeded, shuffled, validateSet } from '../src/quiz/model.js'
+import samples from '../src/quiz/samples.js'
+import { LIMITS, REGIONS, TYPES, answerType, blank, cleanAnswer, commonView, namesRiver, grade, newId, parseNumber, points, publicQuestion, seeded, shuffled, validateSet } from '../src/quiz/model.js'
 
 const globe = (more) => ({ ...blank('globe'), id: 'g', text: 'Kde je Praha?', target: { lat: 50, lon: 14 }, full: 100, zero: 1000, ...more })
 const choice = (more) => ({ ...blank('choice'), id: 'c', text: 'Která?', options: [{ text: 'Sněžka', lat: 50.7, lon: 15.7 }, { text: 'Říp' }, { text: 'Praděd' }], correct: 0, ...more })
@@ -147,15 +148,15 @@ test('a missing or malformed answer scores nothing', () => {
 })
 
 test('points, with speed only when asked', () => {
-  assert.equal(points({ score: 1 }, { ms: 30000, seconds: 30 }), 1000)
-  assert.equal(points({ score: 1 }, { ms: 30000, seconds: 30, speed: true }), 500)
-  assert.equal(points({ score: 1 }, { ms: 0, seconds: 30, speed: true }), 1000)
-  assert.equal(points({ score: 1 }, { ms: 99999, seconds: 30, speed: true }), 500)
-  assert.equal(points({ score: 1 }, { ms: 5000, seconds: null, speed: true }), 1000)
-  assert.equal(points({ score: 1 }, { ms: null, seconds: 30, speed: true }), 1000)
-  assert.equal(points({ score: 1 / 3 }), 333)
+  assert.equal(points({ score: 1 }, { ms: 30000, seconds: 30 }), 100)
+  assert.equal(points({ score: 1 }, { ms: 30000, seconds: 30, speed: true }), 50)
+  assert.equal(points({ score: 1 }, { ms: 0, seconds: 30, speed: true }), 100)
+  assert.equal(points({ score: 1 }, { ms: 99999, seconds: 30, speed: true }), 50)
+  assert.equal(points({ score: 1 }, { ms: 5000, seconds: null, speed: true }), 100)
+  assert.equal(points({ score: 1 }, { ms: null, seconds: 30, speed: true }), 100)
+  assert.equal(points({ score: 1 / 3 }), 33)
   for (const bad of [undefined, null, {}, { score: NaN }, { score: -1 }]) assert.equal(points(bad), 0)
-  assert.equal(points({ score: 7 }), 1000)
+  assert.equal(points({ score: 7 }), 100)
 })
 
 const keys = (x, out = []) => {
@@ -280,10 +281,96 @@ test('publicQuestion of order and clues hides notes, places, answers and clue te
 
 test('points fall with the clues, together with speed', () => {
   const full = { score: 1 }
-  assert.deepEqual([1, 2, 3].map((used) => points(full, { clues: { used, total: 3 } })), [1000, 750, 500])
-  assert.deepEqual([1, 2].map((used) => points(full, { clues: { used, total: 2 } })), [1000, 500])
-  assert.equal(points(full, { clues: { used: 3, total: 3 }, ms: 30000, seconds: 30, speed: true }), 250)
-  assert.equal(points({ score: 0.5 }, { clues: { used: 2, total: 5 } }), 438)
-  assert.equal(points(full, { clues: { used: 9, total: 3 } }), 500)
-  assert.equal(points(full, { clues: undefined }), 1000)
+  assert.deepEqual([1, 2, 3].map((used) => points(full, { clues: { used, total: 3 } })), [100, 75, 50])
+  assert.deepEqual([1, 2].map((used) => points(full, { clues: { used, total: 2 } })), [100, 50])
+  assert.equal(points(full, { clues: { used: 3, total: 3 }, ms: 30000, seconds: 30, speed: true }), 25)
+  assert.equal(points({ score: 0.5 }, { clues: { used: 2, total: 5 } }), 44)
+  assert.equal(points(full, { clues: { used: 9, total: 3 } }), 50)
+  assert.equal(points(full, { clues: undefined }), 100)
+})
+
+test('view, show and borders are kept, clamped or dropped, for every type', () => {
+  const extra = { view: { lat: 50, lon: 15, altitude: 0.2 }, show: { river: 'Dunaj', junk: 1 }, borders: true }
+  for (const q of [globe(extra), choice(extra), number(extra), order(extra), cluesGlobe(extra), cluesChoice(extra)]) {
+    const { set: out, errors } = validateSet(set(q))
+    assert.deepEqual(errors, [])
+    const got = out.questions[0]
+    assert.deepEqual([got.view, got.show, got.borders], [extra.view, { river: 'Dunaj' }, true])
+    assert.deepEqual(validateSet(out).set, out)
+    const seen = publicQuestion(got, 1)
+    assert.deepEqual([seen.view, seen.show, seen.borders], [extra.view, { river: 'Dunaj' }, true])
+  }
+  const bare = validateSet(set(number())).set.questions[0]
+  for (const key of ['view', 'show', 'borders']) {
+    assert.equal(key in bare, false)
+    assert.equal(key in publicQuestion(bare, 1), false)
+  }
+  const one = (more) => validateSet(set(number(more))).set.questions[0]
+  assert.deepEqual(one({ view: { lat: 100, lon: 190, altitude: 99 } }).view, { lat: 90, lon: -170, altitude: 1.2 })
+  assert.equal(one({ view: { lat: -100, lon: 0, altitude: -1 } }).view.altitude, 0.01)
+  assert.equal(one({ view: null, borders: false }).view, undefined)
+  assert.equal(one({ borders: false }).borders, undefined)
+  for (const show of [null, 'Dunaj', {}, { river: 'Nikde' }, { river: '__proto__' }, { river: 5 }, { river: 'dunaj' }]) assert.equal(one({ show }).show, undefined, JSON.stringify(show))
+  for (const view of ['x', [], {}, { lat: 1, lon: 2 }, { lat: NaN, lon: 0, altitude: 1 }, { lat: 0, lon: Infinity, altitude: 1 }, { lat: '1', lon: 0, altitude: 1 }])
+    assert.deepEqual(fields(set(number({ view }))), ['view'], JSON.stringify(view))
+  assert.deepEqual(fields(set(number({ borders: 'yes' }))), ['borders'])
+})
+
+test('a river is named only by its own word', () => {
+  for (const [text, river] of [['Kam teče Dunaj?', 'Dunaj'], ['Města na Dunaji', 'Dunaj'], ['Ústí Rýna', 'Rýn'], ['Kde pramení Vltava?', 'Vltava'], ['Na Vltavě', 'Vltava'], ['Jak dlouhá je Chuang-che?', 'Chuang-che (Žlutá řeka)'], ['Kudy teče Modrý Nil?', 'Modrý Nil']])
+    assert.ok(namesRiver(text, river), text)
+  for (const [text, river] of [['Která řeka je zvýrazněná?', 'Dunaj'], ['Kam slunce zapadá?', 'Pád'], ['Dunajská nížina', 'Dunaj'], ['Do kterého moře ústí tato řeka?', 'Rýn'], ['Nilská delta', 'Nil']])
+    assert.equal(namesRiver(text, river), false, text)
+})
+
+test('the river names are those the app has outlines of', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { default: names } = await import('../src/quiz/river-names.js')
+  assert.deepEqual(names, Object.keys(JSON.parse(readFileSync(new URL('../public/data/river-paths.json', import.meta.url), 'utf8'))))
+})
+
+const pin = (lat, lon) => globe({ target: { lat, lon } })
+const centre = (...qs) => { const v = commonView(qs); return v && [v.lat, v.lon] }
+const PRAHA = [50.08, 14.43]
+
+test('the ready sets rest over their region', () => {
+  const found = Object.fromEntries(samples.map((s) => [s.questions[0].id.replace(/\d+$/, ''), centre(...s.questions)]))
+  assert.deepEqual([found.evr, found.afr, found.cz, found.rek, found.oly], [[53, 15], [2, 18], [49.8, 15.5], null, null])
+})
+
+test('the common view is the smallest region holding every place', () => {
+  assert.deepEqual(centre(pin(...PRAHA), pin(49.2, 16.6)), [49.8, 15.5])
+  assert.deepEqual(centre(pin(...PRAHA), pin(48.15, 17.11)), [48, 11])
+  assert.deepEqual(centre(pin(...PRAHA), pin(40.42, -3.7), pin(41.9, 12.5)), [48, 11])
+  assert.deepEqual(centre(pin(...PRAHA), pin(61, 59.3)), [53, 15])
+  assert.deepEqual(centre(pin(41.01, 28.98), pin(...PRAHA)), [48, 11])
+  assert.deepEqual(centre(pin(41.01, 28.98), pin(35.7, 139.7)), [35, 90])
+  assert.deepEqual(centre(pin(30.04, 31.24), pin(-33.9, 18.4)), [2, 18])
+  assert.deepEqual(centre(pin(28.5, 34), pin(35.7, 139.7)), [35, 90])
+  assert.deepEqual(centre(pin(28.5, 34), pin(0, 20)), [2, 18])
+  assert.deepEqual(centre(pin(40.7, -74), pin(19.4, -99.1)), [45, -100])
+  assert.deepEqual(centre(pin(8.98, -79.5), pin(10.5, -66.9)), [-20, -60])
+  assert.deepEqual(centre(pin(-33.9, 151.2), pin(-18, 178)), [-22, 145])
+  assert.deepEqual(centre(pin(66, -172), pin(35.7, 139.7)), [35, 90])
+  for (const far of [[pin(...PRAHA), pin(-33.9, 151.2)], [pin(21.3, -157.8), pin(-33.9, 151.2)], [pin(-90, 0), pin(-80, 100)], [pin(55.75, 37.6), pin(35.7, 139.7)]]) assert.equal(commonView(far), null)
+})
+
+test('places of options and items count, questions without one do not', () => {
+  const placed = choice({ options: [{ text: 'a', lat: 50, lon: 14 }, { text: 'b' }] })
+  const items = order({ items: [{ text: 'a', lat: 48, lon: 2 }, { text: 'b' }, { text: 'c' }], correct: [0, 1, 2] })
+  assert.deepEqual(centre(placed, items, number()), [48, 11])
+  assert.equal(commonView([placed, order({ items: [{ text: 'a', lat: -30, lon: 150 }], correct: [0] })]), null)
+  assert.equal(commonView([pin(...PRAHA), number(), number()]), null)
+  assert.equal(commonView([number(), number()]), null)
+  for (const none of [[], undefined, null]) assert.equal(commonView(none), null)
+  const a = commonView([pin(49, 13), pin(50, 14)])
+  assert.deepEqual(a, commonView([pin(51, 18), pin(49, 17)]))
+  a.fit[0][0] = 0
+  assert.equal(commonView([pin(49, 13), pin(50, 14)]).fit[0][0], 12.09)
+})
+
+test('what a region asks to show lies inside it', () => {
+  for (const { fit, parts } of REGIONS)
+    for (const [lon, lat] of fit)
+      assert.ok(parts.some(([w, s, e, n]) => lon >= w - 4 && lon <= e + 4 && lat >= s - 4 && lat <= n + 4), `${lon} ${lat}`)
 })

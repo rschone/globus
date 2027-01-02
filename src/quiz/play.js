@@ -3,14 +3,14 @@ import { areaOf, loadAreas } from '../areas.js'
 import { Vector3 } from 'three'
 import { fitView, riverPaths } from '../data.js'
 import { h } from '../dom.js'
-import { areaFill, dot, line } from '../globe.js'
-import { EARTH_RADIUS, formatPoint, km, toXYZ } from '../geo.js'
+import { areaFill, dot, line, pieces } from '../globe.js'
+import { EARTH_RADIUS, formatPoint, fromXYZ, km, toXYZ } from '../geo.js'
 import place from '../tools/place.js'
 import { localChannel } from './channel.js'
-import { answerType, parseNumber, points } from './model.js'
+import { answerType, commonView, parseNumber, points } from './model.js'
 import {
-  amountText, coordError, crowdFit, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, pointsText, praise,
-  saveRun, secondsLeft, sentence,
+  aboutSame, amountText, averageText, borderPairs, coordError, crowdFit, forgetRun, greatCircle, inPlaceText, loadRun, moveItem, outOf, placeLabels, plural, pointsText, praise,
+  saveRun, secondsLeft, sentence, withoutMouth,
 } from './play-logic.js'
 import { measurer } from './reach.js'
 import { create, view } from './session.js'
@@ -31,6 +31,11 @@ const TEAM_COLORS = [
 ]
 const TIP = '#1257a6'
 const RIGHT = '#0f7a34'
+/** A river a question points at. */
+const ASKED = '#d6006e'
+const BORDER = '#3b2f4a'
+/** Maps on which a dark line would not be seen. */
+const DARK_MAPS = ['satellite', 'night']
 const SOLO = 'solo'
 const storage = () => localStorage
 
@@ -212,7 +217,33 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     if (!id) return
     document.querySelector(`[name=map][value="${CSS.escape(id)}"]`)?.click()
   }
-  const clearGlobe = () => { globe.setOverlay('quiz'); writeMarks([]) }
+  const clearGlobe = () => {
+    ui.drawn = null
+    globe.setOverlay('quiz')
+    globe.setOverlay('quiz-map')
+    writeMarks([])
+  }
+  let borderLines = null
+  const stateBorders = (map) => pieces((borderLines ??= borderPairs(app.data.countries, { fine: 0.1 })), DARK_MAPS.includes(map) ? '#fff' : BORDER, 1.5, { opacity: 0.8 })
+  /**
+   * What a question asks to have on the map: borders and a highlighted river, whole only with the answer. Resolves
+   * with the river's drawn lines once they are on the globe, or with null when another question came first.
+   */
+  async function drawExtras(q, whole) {
+    const token = (ui.drawn = Symbol())
+    // The map of states has its own.
+    const under = q.borders && q.map !== 'political' ? [stateBorders(q.map)] : []
+    globe.setOverlay('quiz-map', under)
+    if (!q.show?.river) return []
+    rivers ??= await riverPaths().catch((e) => console.error(e))
+    if (token !== ui.drawn || dead) return null
+    const all = rivers?.[q.show.river] ?? []
+    const lines = whole ? all : withoutMouth(all, (lat, lon) => app.data.elevation(lat, lon))
+    // A new object: the one above was disposed of together with the overlay it was in.
+    const again = under.length ? [stateBorders(q.map)] : []
+    globe.setOverlay('quiz-map', [...again, ...lines.flatMap((l) => line(l.map(([x, y]) => [y, x]), ASKED, 4))])
+    return lines
+  }
   /** An upright phone gives the room of the globe to a list being sorted. */
   function shrinkGlobe(on) {
     document.body.classList.toggle('qp-sorting', on)
@@ -220,7 +251,42 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     globe.resize()
   }
 
-  function onQuestion(q) {
+  /** A question's own view, else the part of the world all the set's places lie in, made to fit this screen. */
+  function startView(q, home) {
+    if (q.view) return q.view
+    if (!home?.fit) return null
+    const frame = place.frame.call({ app })
+    const [W, H] = [stage.clientWidth, stage.clientHeight]
+    const narrow = W < 600
+    const origin = stage.getBoundingClientRect()
+    const rect = (id) => {
+      const r = stage.querySelector(id)?.getBoundingClientRect()
+      return r?.width && [r.left - origin.left - 4, r.top - origin.top - 4, r.right - origin.left + 4, r.bottom - origin.top + 4]
+    }
+    const fitIn = (floor) => {
+      const how = { ...frame, centred: true, minAltitude: Math.max(frame.minAltitude, 0.06) }
+      if (!narrow) return fitView(home.fit, how)
+      // A phone has no margin to spare: the whole map is used and only what lies over it is kept clear.
+      const [rose, buttons, legend] = ['#rose', '#view', '#legend'].map(rect)
+      const bottom = Math.min(floor, legend ? legend[1] : floor)
+      const at = (top) => fitView(home.fit, { ...how, boxes: [[8, top, W - 8, bottom]], covers: [rose, buttons, legend].filter(Boolean) })
+      // The whole map first; a box that starts lower has its middle off the middle of the map, so it has to be worth it.
+      return [buttons?.[3], Math.max(rose?.[3] ?? 8, buttons?.[3] ?? 8)].filter(Boolean).reduce((best, top) => {
+        const lower = at(top)
+        return lower.fits && (!best.fits || lower.altitude < 0.93 * best.altitude) ? lower : best
+      }, at(8))
+    }
+    let fit = fitIn(H - 12)
+    // The scale comes up only once the globe is this close, so its room is taken only then.
+    const scale = stage.querySelector('#scale')
+    if (narrow && scale && fit.altitude * (globe.home - 1) <= 1) {
+      const css = getComputedStyle(scale)
+      fit = fitIn(H - (parseFloat(css.bottom) || 0) - (parseFloat(css.height) || 0) - 6)
+    }
+    return fit.fits ? fit : { lat: home.lat, lon: home.lon, altitude: 1 }
+  }
+
+  function onQuestion(q, home) {
     ui.pin = null
     ui.number = ''
     ui.order = null
@@ -233,10 +299,29 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     document.body.classList.toggle('qp-asking', true)
     shrinkGlobe(q.type === 'order')
     setMap(q.map)
-    setNames(!!q.names)
+    // The names would tell which river is highlighted.
+    setNames(!!q.names && !q.show?.river)
+    if (q.show?.river) document.body.classList.add('qp-ask')
+    const drawn = drawExtras(q, false)
+    const start = startView(q, home)
+    if (start) {
+      if (!aboutSame({ ...globe.center, altitude: globe.altitude }, start)) globe.flyTo(start.lat, start.lon, start.altitude)
+      return
+    }
     // Back to the whole Earth, so that the last answer's view says nothing.
     const c = globe.center
     globe.flyTo(c.lat * 0.4, c.lon, 1)
+    // A highlighted river on the far side would not be seen.
+    drawn.then((lines) => {
+      const middle = lines?.flat()
+      if (!middle?.length) return
+      const points = middle.map(([x, y]) => toXYZ(y, x))
+      const { lat, lon } = fromXYZ([0, 1, 2].map((i) => points.reduce((sum, p) => sum + p[i], 0)))
+      // Near enough to follow the line, far enough to tell where in the world it is.
+      const centre = toXYZ(lat, lon)
+      const reach = Math.max(...points.map((p) => Math.acos(Math.min(1, p[0] * centre[0] + p[1] * centre[1] + p[2] * centre[2])))) * (180 / Math.PI)
+      globe.flyTo(lat, lon, Math.max(0.25, Math.min(1, reach / 40)))
+    })
   }
 
   /** Draws the truth and the tips, `tips` being [{ id, answer, result }], and turns the globe to show them. */
@@ -245,6 +330,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     document.body.classList.remove('qp-ask', 'qp-asking')
     shrinkGlobe(false)
     clearGlobe()
+    const extras = drawExtras(solution, true)
     foldLegend(true)
     const marks = []
     const pins = []
@@ -311,6 +397,11 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     }
     globe.setOverlay('quiz', marks)
     writeMarks(pins.sort((a, b) => !!b.on - !!a.on || (b.color === RIGHT) - (a.color === RIGHT)))
+    // An answer without a place still shows the whole of its river.
+    if (!shown.length) {
+      for (const p of (await extras)?.flat() ?? []) shown.push(p)
+      if (token !== ui.token || dead) return
+    }
     if (!shown.length) return
     // Measured after the panel has its new content, and with the legend back.
     requestAnimationFrame(() => {
@@ -621,7 +712,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       h('span', { className: 'qp-place' }, `${r.place}.`),
       badge(r.id),
       h('span', { className: 'qp-name' }, r.name),
-      h('b', {}, pointsText(r.points)))))
+      h('b', {}, pointsText(r.points)),
+      h('span', { className: 'qp-average' }, averageText(r.average)))))
   }
 
   /* ---------------- host screen (teams) ---------------- */
@@ -677,7 +769,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     const q = v.solution
     const chose = (i) => v.players.filter((p) => v.answers[p.id]?.answer.option === i).map((p) => p.id)
     status.textContent = `${sentence(`Správně je: ${truth(q)}`)} ${v.standings.map((r) => `${r.name}: ${pointsText(r.points)}`).join(', ')}.`
-    const adjust = (r, by, text) => button(text, () => channel.send({ type: 'adjust', player: r.id, by }), { className: 'qp-adjust', 'data-key': `a${r.id}${by}`, 'aria-label': `${r.name}: ${by > 0 ? 'přidat' : 'ubrat'} 100 bodů` })
+    const adjust = (r, by, text) => button(text, () => channel.send({ type: 'adjust', player: r.id, by }), { className: 'qp-adjust', 'data-key': `a${r.id}${by}`, 'aria-label': `${r.name}: ${by > 0 ? 'přidat' : 'ubrat'} 10 bodů` })
     // One list holds the standings and what each team answered, so that it all fits on the wall.
     const row = (r) => {
       const entry = v.answers[r.id]
@@ -693,7 +785,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
         badge(r.id),
         h('div', { className: 'qp-name' }, h('b', {}, r.name), h('p', {}, said.join(' '))),
         h('div', { className: 'qp-score' }, h('b', {}, pointsText(r.points)), h('span', {}, `+${(entry?.points ?? 0).toLocaleString('cs')}`)),
-        ui.fixing && h('div', { className: 'qp-fix' }, adjust(r, -100, '− 100'), adjust(r, 100, '+ 100')))
+        ui.fixing && h('div', { className: 'qp-fix' }, adjust(r, -10, '− 10'), adjust(r, 10, '+ 10')))
     }
     return [
       top(`Otázka ${v.index + 1} z ${v.total}`, v.index + 1, v.total),
@@ -719,12 +811,12 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     const mine = solo ? v.standings[0] : null
     const head = solo ? `Správně ${mine.correct} z ${v.total}` : 'Konečné pořadí'
     const cheer = !solo ? '' : mine.correct === v.total ? 'Všechno správně, skvělá práce!' : mine.correct * 2 >= v.total ? 'Pěkný výsledek. Chyby si můžeš zkusit znovu.' : 'Dobrý začátek. Zkus si chyby ještě jednou.'
-    status.textContent = solo ? `${head}. ${pointsText(mine.points)}.` : `${head}. ${v.standings.map((r) => `${r.place}. ${r.name}, ${pointsText(r.points)}`).join('. ')}.`
+    status.textContent = solo ? `${head}. ${pointsText(mine.points)}. ${averageText(mine.average)}.` : `${head}. ${v.standings.map((r) => `${r.place}. ${r.name}, ${pointsText(r.points)}, ${averageText(r.average)}`).join('. ')}.`
     const again = (questions) => play({ ...set, questions })
     return [
       top(v.title, v.total, v.total),
       h('h2', { className: 'qp-question', tabIndex: -1, 'data-focus': '' }, head),
-      solo ? h('p', { className: 'qp-big' }, pointsText(mine.points)) : table(v.standings),
+      solo ? h('p', { className: 'qp-big' }, pointsText(mine.points), ' ', h('span', { className: 'qp-average' }, averageText(mine.average))) : table(v.standings),
       cheer && h('p', {}, cheer),
       !solo && h('p', {}, `Bez chyby: ${right} ${plural(right, 'otázka', 'otázky', 'otázek')} z ${v.total}.`),
       mistakes.length ? h('h3', {}, solo ? 'Tohle si zopakuj' : 'Tady někdo chyboval') : null,
@@ -769,7 +861,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
     ui.shownAt = at
     if (changed && state.phase === 'question') {
       ui.team = null
-      onQuestion(view(state, 'host').question)
+      const v = view(state, 'host')
+      onQuestion(v.question, v.commonView)
     }
     render()
     if (changed && state.phase === 'reveal') {
@@ -822,7 +915,8 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
   /** A new run of `questionsSet`: the whole set or only some of its questions. */
   function play(questionsSet) {
     const list = mode === 'teams' ? ui.teams.map(({ id, name }) => ({ id, name })) : []
-    connect(create({ set: questionsSet, mode: mode === 'teams' ? 'teams' : 'solo', players: list, seed: Math.floor(Math.random() * 1e9), speed }))
+    // A run of the mistakes alone keeps the view of the whole set.
+    connect(create({ set: questionsSet, mode: mode === 'teams' ? 'teams' : 'solo', players: list, seed: Math.floor(Math.random() * 1e9), speed, commonView: commonView(set.questions) }))
     channel.send({ type: 'start' })
   }
 
@@ -945,7 +1039,7 @@ export function mountPlay(root, app, { set, mode = 'solo', players = [], speed =
       return
     }
     if (set.questions.some((q) => q.target?.name)) areas = await loadAreas().catch((e) => console.error(e))
-    if (set.questions.some((q) => q.target?.kind === 'river')) rivers = await riverPaths().catch((e) => console.error(e))
+    if (set.questions.some((q) => q.target?.kind === 'river' || q.show?.river)) rivers = await riverPaths().catch((e) => console.error(e))
     measure = measurer({ ...app.data, areas }, rivers)
     if (dead) return
     const run = loadRun(storage, set, mode)

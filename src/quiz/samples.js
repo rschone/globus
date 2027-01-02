@@ -12,10 +12,10 @@ function find(kind, name, text, explain, map, at) {
 }
 const point = (lat, lon, text, explain, full = 150, zero = 2000) => q('globe', text, explain, { target: { lat, lon }, full, zero })
 /** The first option is the right one; `at` says where it goes among the others. */
-function pick(text, [right, ...wrong], at, explain, map) {
+function pick(text, [right, ...wrong], at, explain, map, rest) {
   const options = wrong.map((o) => (typeof o === 'string' ? { text: o } : o))
   options.splice(at, 0, typeof right === 'string' ? { text: right } : right)
-  return q('choice', text, explain, { options, correct: at }, map)
+  return q('choice', text, explain, { options, correct: at, ...rest }, map)
 }
 /** Options that name a place carry its point, so that the map shows where it is. */
 const opt = (kind) => (name) => {
@@ -52,6 +52,10 @@ const whoPick = (answers, at, clues, fact, map) => {
   return q('clues', 'Kdo jsem? Vyber z možností.', fact, { clues, by: 'choice', options, correct }, map)
 }
 
+// One view for every question, so that where the globe starts hints at nothing.
+const CZECHIA = { lat: 49.8, lon: 15.5, altitude: 0.08 }
+const inCzechia = (x) => ({ ...x, view: CZECHIA, borders: true })
+
 const set = (id, title, questions) => ({ v: 1, title, questions: questions.map((x, i) => ({ id: `${id}${i + 1}`, ...x })) })
 
 export const samples = [
@@ -68,7 +72,7 @@ export const samples = [
     point(30, 31, 'Najdi na glóbu místo o souřadnicích 30° s. š., 31° v. d.', 'Je to v Egyptě u Káhiry.'),
     pick('Které z těchto měst leží na jižní polokouli?', [spot('Lima', -12.046, -77.043), spot('Káhira', 30.044, 31.236), spot('Tokio', 35.677, 139.65), spot('Madrid', 40.417, -3.704)], 2,
       'Lima leží asi na 12° jižní šířky.', 'political'),
-    guess('O kolik stupňů se Země otočí za jednu hodinu?', 15, '°', 0, 5, '360° za 24 hodin je 15° za hodinu.'),
+    guess('O kolik stupňů se Země otočí kolem své osy za jednu hodinu?', 15, '°', 0, 5, '360° za 24 hodin je 15° za hodinu.'),
     pick('Které město leží nejblíž místu 34° j. š., 18° v. d.?', [spot('Kapské Město', -33.925, 18.424), spot('Buenos Aires', -34.604, -58.382), spot('Sydney', -33.869, 151.209), spot('Santiago de Chile', -33.449, -70.669)], 0,
       'Všechna čtyři města leží podobně daleko na jih, liší se zeměpisnou délkou.', 'political'),
     order('Seřaď rovnoběžky od severu k jihu.', 'nejsevernější', 'nejjižnější', [
@@ -95,30 +99,30 @@ export const samples = [
     find('range', 'Ural', 'Najdi na glóbu pohoří Ural.', 'Po Uralu se obvykle vede hranice Evropy a Asie.'),
     pick('Která řeka je nejdelší v Evropě?', [river('Volha'), river('Dunaj'), river('Rýn'), river('Labe')], 2, 'Volha měří asi 3 534 km.', 'terrain'),
     pick('Do kterého moře teče Dunaj?', ['Do Černého moře', 'Do Severního moře', 'Do Baltského moře', 'Do Jaderského moře'], 1,
-      'Dunaj končí deltou v Černém moři.', 'terrain'),
+      'Dunaj končí deltou v Černém moři.', 'terrain', { show: { river: 'Dunaj' } }),
     pick('Kterým z těchto hlavních měst Dunaj neprotéká?', ['Praha', 'Vídeň', 'Bratislava', 'Budapešť'].map(city), 3,
       'Prahou protéká Vltava. Dunaj teče Vídní, Bratislavou, Budapeští i Bělehradem.', 'terrain'),
     pick('Kam se vlévá Rýn?', ['Do Severního moře', 'Do Středozemního moře', 'Do Černého moře', 'Do Baltského moře'], 0,
-      'Rýn ústí do Severního moře v Nizozemsku.', 'terrain'),
+      'Rýn ústí do Severního moře v Nizozemsku.', 'terrain', { show: { river: 'Rýn' } }),
     guess('Kolik metrů nad mořem měří Mont Blanc?', 4808, 'm', 50, 1000, 'Mont Blanc měří 4 808 m.'),
     order('Seřaď hory od nejvyšší po nejnižší.', 'nejvyšší', 'nejnižší', [
       where('peak', 'Grossglockner', height), where('peak', 'Etna', height), where('peak', 'Gerlachovský štít', height), where('peak', 'Sněžka', height),
     ], ''),
   ]),
   set('cz', 'Česko', [
-    find('peak', 'Sněžka', 'Najdi na glóbu Sněžku.', 'Sněžka v Krkonoších měří 1 603 m.'),
-    find('peak', 'Praděd', 'Najdi na glóbu Praděd.', 'Praděd v Hrubém Jeseníku je nejvyšší hora Moravy.'),
-    find('range', 'Šumava', 'Najdi na glóbu Šumavu.', 'Šumava leží na jihozápadě Česka.'),
-    find('city', 'Brno', 'Najdi na glóbu Brno.', 'Brno je druhé největší město Česka.', 'political'),
-    pick('Která řeka je na území Česka nejdelší?', [river('Vltava'), river('Labe'), river('Morava'), river('Ohře')], 1, 'Vltava měří 430 km.', 'terrain'),
-    pick('Který rybník je v Česku největší?', [lake('Rožmberk'), spot('Bezdrev', 49.0505, 14.3848), spot('Dvořiště', 49.065, 14.6631), spot('Velký Tisý', 49.0625, 14.7153)], 2, 'Rožmberk na Třeboňsku má asi 647 ha.', 'water'),
-    pick('U které obce leží nejzápadnější bod Česka?', [spot('Krásná u Aše', 50.2525, 12.0906), spot('Lobendava', 51.0556, 14.3147), spot('Bukovec', 49.5503, 18.8589), spot('Vyšší Brod', 48.5525, 14.3331)], 3,
-      'Nejzápadnější bod leží v obci Krásná u Aše.', 'political'),
+    inCzechia(find('peak', 'Sněžka', 'Najdi na glóbu Sněžku.', 'Sněžka v Krkonoších měří 1 603 m.')),
+    inCzechia(find('peak', 'Praděd', 'Najdi na glóbu Praděd.', 'Praděd v Hrubém Jeseníku je nejvyšší hora Moravy.')),
+    inCzechia(find('range', 'Šumava', 'Najdi na glóbu Šumavu.', 'Šumava leží na jihozápadě Česka.')),
+    inCzechia(find('city', 'Brno', 'Najdi na glóbu Brno.', 'Brno je druhé největší město Česka.', 'political')),
+    inCzechia(pick('Která řeka je na území Česka nejdelší?', [river('Vltava'), river('Labe'), river('Morava'), river('Ohře')], 1, 'Vltava měří 430 km.', 'terrain')),
+    inCzechia(pick('Který rybník je v Česku největší?', [lake('Rožmberk'), spot('Bezdrev', 49.0505, 14.3848), spot('Dvořiště', 49.065, 14.6631), spot('Velký Tisý', 49.0625, 14.7153)], 2, 'Rožmberk na Třeboňsku má asi 647 ha.', 'water')),
+    inCzechia(pick('U které obce leží nejzápadnější bod Česka?', [spot('Krásná u Aše', 50.2525, 12.0906), spot('Lobendava', 51.0556, 14.3147), spot('Bukovec', 49.5503, 18.8589), spot('Vyšší Brod', 48.5525, 14.3331)], 3,
+      'Nejzápadnější bod leží v obci Krásná u Aše.', 'political')),
     guess('Kolik krajů má Česko, když počítáš i Prahu?', 14, 'krajů', 0, 3, 'Česko má 14 krajů.', 'political'),
-    pick('Které přírodní jezero je v Česku největší?', [spot('Černé jezero', 49.1792, 13.1825), spot('Čertovo jezero', 49.165, 13.1978), spot('Plešné jezero', 48.7764, 13.8653), spot('Prášilské jezero', 49.0756, 13.4)], 1,
-      'Černé jezero na Šumavě má 18,43 ha.', 'water'),
-    order('Seřaď města od západu k východu.', 'nejzápadnější', 'nejvýchodnější', ['Plzeň', 'Praha', 'Brno', 'Ostrava'].map((n) => where('city', n, (p) => formatLon(p.lon))),
-      'Plzeň leží na západě Čech, Ostrava na severovýchodě Česka.', 'political'),
+    inCzechia(pick('Které přírodní jezero je v Česku největší?', [spot('Černé jezero', 49.1792, 13.1825), spot('Čertovo jezero', 49.165, 13.1978), spot('Plešné jezero', 48.7764, 13.8653), spot('Prášilské jezero', 49.0756, 13.4)], 1,
+      'Černé jezero na Šumavě má 18,43 ha.', 'water')),
+    inCzechia(order('Seřaď města od západu k východu.', 'nejzápadnější', 'nejvýchodnější', ['Plzeň', 'Praha', 'Brno', 'Ostrava'].map((n) => where('city', n, (p) => formatLon(p.lon))),
+      'Plzeň leží na západě Čech, Ostrava na severovýchodě Česka.', 'political')),
   ]),
   set('rek', 'Rekordy světa', [
     find('peak', 'Mount Everest', 'Najdi na glóbu nejvyšší horu světa.', 'Mount Everest měří 8 849 m.'),
@@ -160,14 +164,14 @@ export const samples = [
   ]),
   set('kdo', 'Kdo jsem? Hádej podle nápověd', [
     whoGlobe('country', 'Egypt', [
-      'Prochází mnou obratník Raka.', 'Mezi mé sousedy patří Libye a Súdán.', 'U mého hlavního města stojí slavné pyramidy v Gíze.', 'Moje hlavní město je Káhira.',
+      'Prochází mnou obratník Raka i 30. poledník východní délky.', 'Mezi mé sousedy patří Libye a Súdán.', 'U mého hlavního města stojí slavné pyramidy v Gíze.', 'Moje hlavní město je Káhira.',
     ], 'Přes Egypt vede Suezský průplav, zkratka pro lodě mezi Evropou a Asií.', 'political', { lat: 26.5, lon: 29.8, rank: 2 }),
     whoPick([river('Dunaj'), river('Rýn'), river('Labe'), river('Volha')], 2, [
       'Pramením v pohoří Schwarzwald v Německu.', 'Ústím do Černého moře.', 'Protékám čtyřmi hlavními městy.', 'Na mých březích leží Vídeň, Bratislava a Budapešť.',
     ], 'Dunaj je po Volze druhá nejdelší řeka Evropy.', 'terrain'),
     whoGlobe('peak', 'Kilimandžáro', [
-      'Ležím kousek na jih od rovníku.', 'Měřím 5 895 m.', 'Stojím ve státě Tanzanie.', 'Jsem nejvyšší hora Afriky.',
-    ], 'Na vrcholu Kilimandžára jsou ledovce, i když leží blízko rovníku. Rychle jich ale ubývá.'),
+      'Jsem sopka a nejvyšší hora svého světadílu a ležím kousek na jih od rovníku.', 'Měřím 5 895 m.', 'Stojím ve státě Tanzanie.', 'Tyčím se nad africkou savanou a na vrcholu mám ledovce.',
+    ], 'Kilimandžáro tvoří tři sopečné kužely a nejvyšší z nich, Kibo, je spící sopka.'),
     whoPick(['Středozemní moře', 'Černé moře', 'Rudé moře', 'Karibské moře'].map(sea), 1, [
       'Leží ve mně Sicílie a Kréta.', 'S Atlantským oceánem mě spojuje Gibraltarský průliv.', 'Omývám břehy Evropy, Asie i Afriky.',
     ], 'Voda ve Středozemním moři je na východě slanější než na západě.', 'water'),
@@ -175,14 +179,21 @@ export const samples = [
       'Prochází mnou nultý poledník.', 'Protéká mnou Temže.', 'Jsem hlavní město Spojeného království.',
     ], 'Londýnské metro je nejstarší na světě, první úsek se otevřel v roce 1863.', 'political'),
     whoGlobe('country', 'Brazílie', [
-      'Prochází mnou rovník.', 'V Jižní Americe sousedím se všemi státy kromě Chile a Ekvádoru.', 'Mluví se u mě portugalsky.', 'Teče mnou Amazonka a leží u mě Rio de Janeiro.',
+      'Jsem největší stát svého světadílu a prochází mnou rovník.', 'V Jižní Americe sousedím se všemi státy kromě Chile a Ekvádoru.', 'Mluví se u mě portugalsky.', 'Teče mnou Amazonka a leží u mě Rio de Janeiro.',
     ], 'Rozlohou je Brazílie pátý největší stát světa.', 'political', { lat: -10, lon: -52, rank: 1 }),
     whoPick([river('Nil'), river('Niger'), river('Kongo'), river('Zambezi')], 2, [
       'Teču hlavně od jihu k severu.', 'Vlévám se do Středozemního moře.', 'Na svém dolním toku protékám Egyptem kolem Káhiry.',
     ], 'Pravidelné záplavy Nilu přinášely úrodné bahno, díky kterému vyrostla civilizace starého Egypta.', 'terrain'),
     whoGlobe('city', 'Tokio', [
-      'Ležím přibližně na 36° severní šířky.', 'Jsem na ostrově Honšú.', 'Jsem hlavní město Japonska.',
+      'Jsem hlavní město ostrovního státu v Tichém oceánu a ležím přibližně na 36° severní šířky.', 'Jsem na ostrově Honšú.', 'Můj stát se jmenuje Japonsko.',
     ], 'Tokio se dříve jmenovalo Edo.', 'political'),
+    whoGlobe('island', 'Grónsko', [
+      'Jsem ostrov a asi čtyři pětiny mého území pokrývá led, místy silný přes tři kilometry.', 'Patřím k Dánskému království, ale ležím u Severní Ameriky.',
+      'Moje hlavní město se jmenuje Nuuk.', 'Jsem největší ostrov světa.',
+    ], 'Lidé tu žijí hlavně na pobřeží, nejvíc na jihozápadě.'),
+    whoPick([lake('Bajkal'), lake('Tanganika'), lake('Viktoriino jezero'), lake('Hořejší jezero')], 1, [
+      'Vytéká ze mě jediná řeka, Angara.', 'Žije ve mně tuleň, který nikde jinde na světě není.', 'Ležím na Sibiři.', 'Jsem nejhlubší jezero světa.',
+    ], 'V Bajkalu je asi pětina tekuté sladké vody na povrchu Země.', 'water'),
   ]),
 ]
 

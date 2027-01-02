@@ -15,7 +15,7 @@
 
 ```
 Set      = { v: 1, title, questions: Question[] }        // 1 to 40
-Question = { id, type, text, map, names, explain, seconds, ...by type }
+Question = { id, type, text, map, names, explain, seconds, view?, show?, borders?, ...by type }
   globe:  target: { name?, kind?, lat, lon }, full, zero   // km
   choice: options: [{ text, lat?, lon? }] (2 to 6), correct: index
   number: value, unit, full, zero                          // in the unit
@@ -32,9 +32,35 @@ Result   = { score: 0..1, correct, km?, dLat?, dLon?, diff?, inside?, right? }
 | `full`, `zero` | up to `full` off gives all points, from `zero` none, between them linear |
 | `target.name` with `kind` | a place of the app: measured to its area or river where it has one |
 | `seconds` | `null` or 10 to 300 |
+| `view` | `{ lat, lon, altitude }`: where the globe starts; altitude clamped to 0.01 to 1.2 (1 is the whole Earth). Without it the set's common view, else the whole Earth |
+| `show` | `{ river }`: a river highlighted while the question is open; only names of `src/quiz/river-names.js`, an unknown one is dropped |
+| `borders` | `true`: state borders drawn over a map that has none |
 | `note` of an item | its value, shown only after the answer |
 
 `answerType` in `src/quiz/model.js` says how a question is answered: its type, or `by` for clues.
+
+## View, river and borders
+
+- All three may be on any type and are absent in most sets; they go through links, drafts and the live server by the same `validateSet`. The builder has no controls for them and keeps them when a set is copied or edited.
+- While the question is open, the river is drawn without the stretch before its mouth (`withoutMouth` in `play-logic.js`: the lowest end of its lines, 15% of the length, 40 to 500 km), and the names on the map are off. After the answer the whole river is drawn.
+- Without `view` and a common view, the globe turns to the highlighted river.
+- `src/quiz/river-names.js` repeats the keys of `public/data/river-paths.json`, as the server has no map data; `test/quiz-model.test.js` keeps them the same.
+
+## The common view of a set
+
+A question opens on, in this order: its own `view`; the region the whole set lies in; the whole Earth.
+
+- `commonView(questions)` (`model.js`) picks from a fixed list, smallest first: Czechia, Europe, Africa, Asia, North America, South America, Australia and Oceania. The region must hold every place of every question (target, places of options and items). Never work a centre out of the places: it would point at the answers.
+- Null with fewer than two questions that have a place, or with places in several regions. Questions without a place do not count. The boxes overlap, so a place on a border (Ural, Istanbul, Sinai) belongs to both.
+- Nothing is stored in a set, so old sets and links get it. The game keeps it in its state; "Zkusit znovu jen chyby" uses the view of the whole set.
+- Each region lists its outermost real points (`fit` in `REGIONS`, `model.js`); `fitView` centres them and zooms so that none is off the map or, on a narrow one, under the compass, buttons, legend or scale (`covers`), and the globe does not move when it already shows about the same (`aboutSame` in `play-logic.js`). A smaller Europe comes before the whole one, for sets that reach neither Iceland nor the Urals.
+
+## Points
+
+- A question is worth 0 to 100 (`MAX_POINTS`), whole. Speed points and clues take off up to half each.
+- The end shows `Průměr N %` beside the points: for one player, each team, and each child of a live game. It is the points of all revealed questions against 100 each, an unanswered one as 0, without the host's corrections, 0 to 100.
+- In teams the host may correct by −10 or +10.
+- A saved run and a stored live game carry `STATE_VERSION` (`session.js`); one of another version is not continued, as its points are on another scale.
 
 ## Ordering and clues
 
@@ -83,6 +109,8 @@ The game takes the whole panel: tabs, map menu and name switches are hidden unti
 
 ## Ready sets
 
+- In "Česko" every question with places on the map starts from one view of Czechia with state borders, the same for all, so that it hints at nothing.
+- Clues go from the hardest to the easiest, and the first allows only one answer.
 - Places come from the app's lists through the helpers at the top of `src/quiz/samples.js`, not as typed coordinates, where the app has them.
 - An option that names a place carries its point. Without it the reveal leaves the globe where it was.
 - Questions about rivers use the terrain map: on the water map the currents cover them.
@@ -118,7 +146,7 @@ The game takes the whole panel: tabs, map menu and name switches are hidden unti
 
 ## Live game
 
-The same sets and rules with children on their own devices, run locally only: [live game](live.md).
+The same sets and rules with children on their own devices: [live game](live.md).
 
 ## Tests
 

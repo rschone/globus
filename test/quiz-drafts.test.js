@@ -61,3 +61,9 @@ test('a bare point is stored as "Najdi souřadnice", a named place is not', () =
   assert.equal(at({ lat: 50, lon: 14 }), 'coords')
   assert.equal(at({ name: 'Praha', kind: 'city', lat: 50, lon: 14 }), undefined)
 })
+
+test('a question added to a set keeps view, show and borders', () => {
+  const more = { view: { lat: 49.8, lon: 15.5, altitude: 0.08 }, show: { river: 'Rýn' }, borders: true }
+  const { question } = addQuestion(null, { type: 'number', text: 'Kolik?', value: 1, full: 0, zero: 1, ...more }, 'x')
+  assert.deepEqual([question.view, question.show, question.borders], [more.view, more.show, true])
+})

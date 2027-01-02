@@ -9,7 +9,7 @@ const estimate = { approx: true }
 
 export default [
   {
-    id: 'largest-countries', group: PEOPLE, title: 'Největší státy světa', unit: 'km²',
+    id: 'largest-countries', states: true, group: PEOPLE, title: 'Největší státy světa', unit: 'km²',
     keywords: ['nejvetsi stat', 'nejvetsi zeme', 'rozloha'],
     note: 'Čína a USA jsou skoro stejně velké. Podle toho, jak se počítají vodní plochy, si někdy vymění 3. a 4. místo.',
     source: WIKI + 'List_of_countries_and_dependencies_by_area',
@@ -22,7 +22,7 @@ export default [
     ],
   },
   {
-    id: 'smallest-countries', group: PEOPLE, title: 'Nejmenší státy světa', unit: 'km²',
+    id: 'smallest-countries', states: true, group: PEOPLE, title: 'Nejmenší státy světa', unit: 'km²',
     keywords: ['nejmensi stat', 'nejmensi zeme', 'trpaslici staty', 'rozloha'],
     note: '',
     source: WIKI + 'List_of_countries_and_dependencies_by_area',
@@ -35,7 +35,7 @@ export default [
     ],
   },
   {
-    id: 'populous-countries', group: PEOPLE, title: 'Nejlidnatější státy světa', unit: 'obyvatel',
+    id: 'populous-countries', states: true, group: PEOPLE, title: 'Nejlidnatější státy světa', unit: 'obyvatel',
     keywords: ['nejlidnatejsi stat', 'nejvic obyvatel', 'pocet obyvatel', 'populace'],
     note: 'Odhad OSN pro rok 2026. Indie předstihla Čínu v roce 2023.',
     source: OWID,
@@ -48,7 +48,7 @@ export default [
     ],
   },
   {
-    id: 'continents-population', group: PEOPLE, title: 'Světadíly podle počtu obyvatel', unit: 'obyvatel',
+    id: 'continents-population', complete: true, group: PEOPLE, title: 'Světadíly podle počtu obyvatel', unit: 'obyvatel',
     keywords: ['svetadil', 'kontinent', 'nejlidnatejsi svetadil', 'pocet obyvatel'],
     note: 'Odhad pro rok 2026 podle dat OSN. Na Antarktidě nikdo trvale nežije.',
     source: OWID,
@@ -114,7 +114,7 @@ export default [
     ],
   },
   {
-    id: 'most-neighbours', group: PEOPLE, title: 'Státy s nejvíce sousedy', unit: 'sousedů',
+    id: 'most-neighbours', states: true, group: PEOPLE, title: 'Státy s nejvíce sousedy', unit: 'sousedů',
     keywords: ['nejvic sousedu', 'sousedni staty', 'hranice'],
     note: 'Počítají se sousedé po souši.',
     source: WIKI + 'List_of_countries_and_territories_by_number_of_land_borders',

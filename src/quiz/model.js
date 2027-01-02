@@ -1,5 +1,6 @@
 // Runs in the browser today and on a game server later: no DOM, no three.js.
 import { EARTH_RADIUS, normLon, toXYZ } from '../geo.js'
+import RIVERS from './river-names.js'
 
 export const TYPES = ['globe', 'choice', 'number', 'order', 'clues']
 
@@ -9,11 +10,18 @@ export const LIMITS = {
   minItems: 3, maxItems: 6, note: 40, end: 40, minClues: 2, maxClues: 5, clue: 160,
 }
 
+/** What a question answered fully and in time is worth. */
+export const MAX_POINTS = 100
+/** 1 is the whole globe on the screen. */
+export const VIEW_ALTITUDE = [0.01, 1.2]
+
+const rivers = new Set(RIVERS)
 const ID = /^[A-Za-z0-9_-]{1,20}$/
 const MAP = /^[A-Za-z][A-Za-z0-9_-]*$/
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v)
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 const isLat = (v) => isNumber(v) && v >= -90 && v <= 90
 const isLon = (v) => isNumber(v) && v >= -180 && v <= 180
 // Ids become object keys, so the names every object already has are refused.
@@ -132,6 +140,19 @@ const checks = {
   },
 }
 
+// Fields any question may have. A set without them stays without them.
+function extras(q, out, fail) {
+  const v = q.view
+  if (v != null) {
+    if (!isObject(v) || !isNumber(v.lat) || !isNumber(v.lon) || !isNumber(v.altitude)) fail('view', 'Začáteční pohled na glóbus není v pořádku.')
+    else out.view = { lat: clamp(v.lat, -90, 90), lon: normLon(v.lon), altitude: clamp(v.altitude, ...VIEW_ALTITUDE) }
+  }
+  // A river this copy of the app cannot draw is left out, and the question still works.
+  if (rivers.has(q.show?.river)) out.show = { river: q.show.river }
+  if (q.borders != null && typeof q.borders !== 'boolean') fail('borders', 'Nastavení hranic států není v pořádku.')
+  else if (q.borders) out.borders = true
+}
+
 function cleanQuestion(q, fail) {
   if (!isObject(q)) return fail('question', 'Otázka je poškozená.')
   if (!TYPES.includes(q.type)) return fail('type', 'Tento druh otázky aplikace nezná. Možná je z novější verze.')
@@ -148,6 +169,7 @@ function cleanQuestion(q, fail) {
   out.seconds = q.seconds ?? null
   if (out.seconds !== null && !(Number.isInteger(out.seconds) && out.seconds >= LIMITS.minSeconds && out.seconds <= LIMITS.maxSeconds))
     fail('seconds', `Čas na odpověď je ${LIMITS.minSeconds} až ${LIMITS.maxSeconds} sekund, nebo bez limitu.`)
+  extras(q, out, fail)
   checks[q.type](q, out, fail)
   return out
 }
@@ -274,7 +296,7 @@ export function grade(question, answer, { inside, distance } = {}) {
 }
 
 /**
- * 0 to 1000. With `speed`, an answer at the very end of the time limit is worth half.
+ * 0 to MAX_POINTS, whole. With `speed`, an answer at the very end of the time limit is worth half.
  * `clues` {used, total}: an answer given with all clues uncovered is worth half.
  */
 export function points(result, { ms, seconds, speed = false, clues } = {}) {
@@ -282,7 +304,7 @@ export function points(result, { ms, seconds, speed = false, clues } = {}) {
   score = score > 0 ? Math.min(1, score) : 0
   const late = speed && seconds > 0 && ms > 0 ? Math.min(1, ms / (seconds * 1000)) : 0
   const helped = clues?.total > 1 && clues.used > 1 ? Math.min(1, (clues.used - 1) / (clues.total - 1)) : 0
-  return Math.round(1000 * score * (1 - late / 2) * (1 - helped / 2))
+  return Math.round(MAX_POINTS * score * (1 - late / 2) * (1 - helped / 2))
 }
 
 /** A repeatable generator of numbers in [0, 1). `seed` is a number or a string. */
@@ -316,13 +338,79 @@ function mixed(items, correct, seed) {
   return solved(out) ? [...out.slice(1), out[0]] : out
 }
 
+/** Whether the text says the river's name itself, in a common Czech form. Unsure means no. */
+export function namesRiver(text, river) {
+  const name = river.split(' (')[0].toLocaleLowerCase('cs')
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const stem = name.replace(/[aeo]$/, '')
+  const forms = stem === name ? `${escape(name)}(?:u|a|e|ě|i|em)?` : `${escape(stem)}(?:a|y|u|o|e|ě|i|ou)`
+  return new RegExp(`(?<!\\p{L})(?:${forms})(?!\\p{L})`, 'u').test(String(text).toLocaleLowerCase('cs'))
+}
+
 /** What a pupil may see before the answer. Lists the fields it keeps, so a new field stays hidden by default. */
-export function publicQuestion(question, seed) {
-  const { id, type, text, map, names, seconds } = question
+export function publicQuestion(question, seed, { hideRiver = false } = {}) {
+  const { id, type, text, map, names, seconds, view, show, borders } = question
   const out = { id, type, text, map, names, seconds }
+  if (view) out.view = { lat: view.lat, lon: view.lon, altitude: view.altitude }
+  // `hideRiver`: this device must not be able to read a name the text keeps to itself.
+  if (show && (!hideRiver || namesRiver(text, show.river))) out.show = { river: show.river }
+  if (borders) out.borders = true
   if (type === 'number') out.unit = question.unit
   if (type === 'order') Object.assign(out, { from: question.from, to: question.to, items: mixed(question.items, question.correct, seed) })
   if (type === 'clues') Object.assign(out, { by: question.by, clueCount: question.clues.length })
   if (answerType(question) === 'choice') out.options = shuffled(question.options.map((o, i) => ({ i, text: o.text })), seed)
   return out
+}
+
+// Smallest first. `parts`, [west, south, east, north], say which places belong and overlap where a place belongs to
+// two continents. `fit`, [lon, lat], are the outermost real points of the region: they are what a screen has to show.
+export const REGIONS = [
+  {
+    view: { lat: 49.8, lon: 15.5, altitude: 0.08 }, parts: [[11.9, 48.4, 18.95, 51.2]],
+    fit: [[12.09, 50.25], [14.31, 51.06], [18.86, 49.55], [16.94, 48.62], [14.33, 48.55]],
+  },
+  {
+    view: { lat: 48, lon: 11, altitude: 0.3 }, parts: [[-11, 34.5, 33.5, 61]],
+    fit: [[-9.5, 38.8], [-10.4, 52], [-5, 58.6], [10.7, 59.9], [18.1, 59.3], [30.5, 50.45], [32.3, 46.5], [24.8, 35], [-5.35, 36.1]],
+  },
+  {
+    view: { lat: 53, lon: 15, altitude: 0.45 }, parts: [[-25, 34, 60, 72]],
+    fit: [[-24.5, 65.5], [25.8, 71.2], [60, 67], [58.5, 51.5], [49.9, 40.4], [42.4, 43.35], [24.8, 35], [-5.35, 36.1], [-9.5, 38.8], [-10.4, 52]],
+  },
+  {
+    view: { lat: 2, lon: 18, altitude: 0.7 }, parts: [[-19, -36, 52, 12], [-19, 12, 35, 32], [35, 12, 39, 22], [-19, 32, 12, 38], [12, 30, 35, 34]],
+    fit: [[-17.45, 14.7], [-13, 28], [-5.8, 35.8], [10.2, 37.3], [32.5, 31.5], [51.4, 11.8], [50.5, -15.5], [47, -25.6], [18.47, -34.35]],
+  },
+  {
+    view: { lat: 35, lon: 90, altitude: 0.85 },
+    parts: [[26, 36, 45, 42], [34, 12, 60, 38], [32, 27, 36, 32], [38, 38, 60, 45], [46, 40, 60, 55], [57, 5, 180, 78], [90, -11, 141, 8], [-180, 62, -169, 72]],
+    fit: [[26, 40], [43.3, 12.7], [59.8, 22.5], [77.5, 8], [105, -7], [145.8, 43.3], [104, 77.7], [-170, 66]],
+  },
+  {
+    view: { lat: 45, lon: -100, altitude: 0.75 }, parts: [[-170, 15, -50, 84], [-75, 58, -12, 84], [-118, 7, -77, 15], [-90, 11.5, -59, 15]],
+    fit: [[-168, 65.6], [-110, 23], [-80, 8.5], [-60, 47], [-55.7, 52], [-75, 78], [-20, 75]],
+  },
+  {
+    view: { lat: -20, lon: -60, altitude: 0.7 }, parts: [[-93, -56, -34, 13]],
+    fit: [[-91, -0.5], [-81, -5], [-72, 12], [-62, 11], [-34.8, -7], [-68, -55]],
+  },
+  {
+    view: { lat: -22, lon: 145, altitude: 0.6 }, parts: [[110, -50, 180, 5], [130, 5, 180, 22], [-180, -30, -170, 0]],
+    fit: [[113, -22], [144.8, 13.4], [146, -44], [167, -46], [-175, -21], [-171, -14]],
+  },
+]
+
+const placesOf = (q) => [q?.target, ...(q?.options ?? []), ...(q?.items ?? [])].filter((p) => isLat(p?.lat) && isLon(p?.lon))
+
+/**
+ * Where the globe rests between the questions of a set that stays in one region: `{lat, lon, altitude, fit}`, or
+ * null. One of a fixed list, never worked out from the places themselves: a centre would point at the answers.
+ * `fit` [lon, lat] is what has to show on the screen; `lat`, `lon`, `altitude` serve when it cannot all show.
+ */
+export function commonView(questions) {
+  const asked = (questions ?? []).map(placesOf).filter((list) => list.length)
+  if (asked.length < 2) return null
+  const places = asked.flat()
+  const region = REGIONS.find(({ parts }) => places.every((p) => parts.some(([w, s, e, n]) => p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n)))
+  return region ? { ...region.view, fit: region.fit.map((p) => [...p]) } : null
 }

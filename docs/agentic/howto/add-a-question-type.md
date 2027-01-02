@@ -2,7 +2,7 @@
 
 [Index](../README.md). Background: [tasks](../features/tasks.md).
 
-1. `src/quiz/model.js`: add it to `TYPES`, give it `blank`, a check in `checks` (copy known fields only), `cleanAnswer` and `grade`. List in `publicQuestion` only what a pupil may see before the answer. Where something is stored in a list, its position must tell nothing: store it mixed. What the players share during a question (as uncovered clues) is state and an event in `src/quiz/session.js`.
+1. `src/quiz/model.js`: add it to `TYPES`, give it `blank`, a check in `checks` (copy known fields only), `cleanAnswer` and `grade`. The common fields `view`, `show` and `borders` are checked for every type in `extras`. List in `publicQuestion` only what a pupil may see before the answer. Where something is stored in a list, its position must tell nothing: store it mixed. What the players share during a question (as uncovered clues) is state and an event in `src/quiz/session.js`.
 2. `src/quiz/play.js`: the player's controls, the line with the verdict, the right answer in words, and what the reveal draws on the globe.
 3. `src/quiz/build.js`: a row in `KINDS`, its form fields, an error slot for every field the check can refuse, the keys of its inputs in `use` (or the field complains too early), and what `draw` shows on the globe.
 4. `src/quiz/make.js` and `src/quiz/samples.js` if it can be filled from app data.

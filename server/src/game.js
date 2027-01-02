@@ -2,7 +2,7 @@
 //
 // `store` is the key-value store of `sql-store.js`. `peers()` lists the sockets that said who they are. A peer is
 // `{role, id, pending, meter, send(message), close(), save()}`; `save` keeps its fields over a hibernation.
-import { allAnswered, create, deadline, reduce, view } from '../../src/quiz/session.js'
+import { STATE_VERSION, allAnswered, create, deadline, reduce, view } from '../../src/quiz/session.js'
 import { LIMITS, answerType, validateSet } from '../../src/quiz/model.js'
 import { isShape, shapeDistance } from '../../src/quiz/reach.js'
 import { GAME_HOURS, MAX_MESSAGE, MAX_SHAPE, allowed, parseMessage, uniqueName } from '../../src/live/protocol.js'
@@ -48,7 +48,13 @@ export function createGame(store, { now = Date.now, peers = () => [] } = {}) {
       const [, question, player] = key.split(':')
       ;(answers[question] ??= {})[player] = entry
     }
-    game = { meta, state: { ...store.get('core'), set: store.get('set'), answers } }
+    const core = store.get('core')
+    // Points of an older scale cannot be added to new ones: such a game is over.
+    if (core.v !== STATE_VERSION && Object.keys(answers).length) {
+      destroy('expired')
+      return null
+    }
+    game = { meta, state: { ...core, v: STATE_VERSION, set: store.get('set'), answers } }
     return game
   }
 

@@ -99,3 +99,10 @@ test('order and clues survive a link', async (t) => {
   t.diagnostic(`40 order and clues questions: ${text.length} chars`)
   assert.ok(text.length < 8000)
 })
+
+test('view, show and borders survive a link', async () => {
+  const more = { view: { lat: 49.8, lon: 15.5, altitude: 0.08 }, show: { river: 'Rýn' }, borders: true }
+  const withFields = validateSet({ v: 1, title: 'x', questions: [question(1, more)] }).set
+  assert.deepEqual((await decode(await encode(withFields))).set.questions[0], withFields.questions[0])
+  assert.deepEqual(withFields.questions[0].show, more.show)
+})

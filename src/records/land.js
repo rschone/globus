@@ -99,7 +99,8 @@ export default [
   {
     id: 'largest-peninsulas', group: 'Hory a pevnina', title: 'Největší poloostrovy světa', unit: 'km²',
     keywords: ['nejvetsi poloostrov', 'nejvetsi poloostrovy'],
-    note: 'Rozloha poloostrova záleží na tom, kudy vede jeho hranice. Další pořadí (Somálský poloostrov, Labrador) se ve zdrojích liší.',
+    why: 'Proč jen tři? U dalších poloostrovů se zdroje neshodnou, kudy vede jejich hranice, a tak ani na jejich pořadí.',
+    note: 'Rozloha poloostrova záleží na tom, kudy vede jeho hranice. Dál by mohly být Somálský poloostrov a Labrador, ale v různém pořadí.',
     source: 'https://www.worldatlas.com/peninsulas/15-largest-peninsulas-in-the-world-56857.html',
     items: [
       item('Arabský poloostrov', 23, 45, 3237500, 'jihozápadní Asie', '', { approx: true }),
@@ -121,7 +122,7 @@ export default [
     ],
   },
   {
-    id: 'continents-by-area', group: 'Hory a pevnina', title: 'Světadíly podle rozlohy', unit: 'km²',
+    id: 'continents-by-area', complete: true, group: 'Hory a pevnina', title: 'Světadíly podle rozlohy', unit: 'km²',
     keywords: ['nejvetsi svetadil', 'nejmensi svetadil', 'rozloha svetadilu', 'kontinenty'],
     note: 'Rozlohy jsou zaokrouhlené a záleží na hranicích světadílů (hlavně Evropy a Asie).',
     source: cs('Austr%C3%A1lie_a_Oce%C3%A1nie'),
